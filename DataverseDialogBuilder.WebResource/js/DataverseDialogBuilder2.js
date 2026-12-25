@@ -1,41 +1,79 @@
-﻿var DataverseDialogBuilder_Demo = (function () {
+var DataverseDialogBuilder_Demo = (function () {
+    var DEMO_TAB_OPTIONS = [
+        { text: 'Tab  1/20: LABEL', value: 1, tab: 'pl_tab_label' },
+        { text: 'Tab  2/20: TEXTBOX', value: 2, tab: 'pl_tab_textbox' },
+        { text: 'Tab  3/20: TEXTAREA', value: 3, tab: 'pl_tab_textarea' },
+        { text: 'Tab  4/20: DATETIME', value: 4, tab: 'pl_tab_datetime' },
+        { text: 'Tab  5/20: NUMBER', value: 5, tab: 'pl_tab_number' },
+        { text: 'Tab  6/20: LOOKUP', value: 6, tab: 'pl_tab_lookup' },
+        { text: 'Tab  7/20: REGARDING', value: 7, tab: 'pl_tab_regarding' },
+        { text: 'Tab  8/20: IFRAME', value: 8, tab: 'pl_tab_iframe' },
+        { text: 'Tab  9/20: DROPDOWN', value: 9, tab: 'pl_tab_dropdown' },
+        { text: 'Tab 10/20: OPTIONSET', value: 10, tab: 'pl_tab_optionset' },
+        { text: 'Tab 11/20: TWOOPTIONS', value: 11, tab: 'pl_tab_twooptions' },
+        { text: 'Tab 12/20: SUBGRID', value: 12, tab: 'pl_tab_subgrid' },
+        { text: 'Tab 13/20: CHART', value: 13, tab: 'pl_tab_chart' },
+        { text: 'Tab 14/20: RICH TEXT BOX', value: 14, tab: 'pl_tab_rich_text_box' },
+        { text: 'Tab 15/20: ENTITY OPTION SET', value: 15, tab: 'pl_tab_entity_optionset' },
+        { text: 'Tab 16/20: ADVANCED FIND', value: 16, tab: 'pl_tab_advfind' },
+        { text: 'Tab 17/20: ADVANCED FIND RESULT', value: 17, tab: 'pl_tab_advfind_result' },
+        { text: 'Tab 18/20: UPLOAD', value: 18, tab: 'pl_tab_upload' },
+        { text: 'Tab 19/20: ADVANCED FIND AND RESULT', value: 19, tab: 'pl_tab_advfind_and_result' },
+        { text: 'Tab 20/20: MULTISELECT LOOKUP', value: 20, tab: 'pl_tab_multiselect_lookup' }
+    ];
+
     async function OnLoad(executionContext) {
         const formContext = executionContext.getFormContext();
-        debugger;
 
-        formContext.getAttribute("pl_datetime3").setValue(new Date());
-        formContext.getAttribute("pl_para_isdisabled").setValue('0');
-        formContext.getAttribute("pl_para_targetentities").setValue('account,contact');
+        formContext.getAttribute("pl_datetime3")?.setValue(new Date());
+        formContext.getAttribute("pl_para_isdisabled")?.setValue('0');
+        formContext.getAttribute("pl_para_targetentities")?.setValue('account,contact');
         dynamicAddOptionSets();
 
         function dynamicAddOptionSets() {
+            const control_jump = formContext.getControl("pl_jump_to_tab");
+            if (control_jump) {
+                DEMO_TAB_OPTIONS.forEach(function (opt) {
+                    control_jump.addOption({ text: opt.text, value: opt.value });
+                });
+                formContext.getAttribute("pl_jump_to_tab")?.setValue(2);
+            }
             const control_pl_optionset1 = formContext.getControl("pl_optionset1");
-            control_pl_optionset1.addOption({ text: 'Dynamic OptionSet 1', value: 50000 });
-            control_pl_optionset1.addOption({ text: 'Dynamic OptionSet 2', value: 50001 });
+            if (control_pl_optionset1) {
+                control_pl_optionset1.addOption({ text: 'Dynamic OptionSet 1', value: 50000 });
+                control_pl_optionset1.addOption({ text: 'Dynamic OptionSet 2', value: 50001 });
+            }
             const control_pl_optionset4 = formContext.getControl("pl_optionset4");
-            control_pl_optionset4.addOption({ text: 'OptionSet 1', value: 50000 });
-            control_pl_optionset4.addOption({ text: 'OptionSet 2', value: 50001 });
-            control_pl_optionset4.addOption({ text: 'OptionSet 3', value: 50002 });
-            control_pl_optionset4.addOption({ text: 'OptionSet 4', value: 50003 });
+            if (control_pl_optionset4) {
+                control_pl_optionset4.addOption({ text: 'OptionSet 1', value: 50000 });
+                control_pl_optionset4.addOption({ text: 'OptionSet 2', value: 50001 });
+                control_pl_optionset4.addOption({ text: 'OptionSet 3', value: 50002 });
+                control_pl_optionset4.addOption({ text: 'OptionSet 4', value: 50003 });
+            }
         }
     }
     async function OnClickClose(executionContext) {
-        var formContext = executionContext.getFormContext();
-        debugger;
-
+        const formContext = executionContext.getFormContext();
         formContext.ui.close();
     }
     async function OnClickMoveTab(executionContext, tabName) {
-        var formContext = executionContext.getFormContext();
-        debugger;
-
+        const formContext = executionContext.getFormContext();
         formContext.ui.moveTo(tabName);
+    }
+    async function OnClickJumpTab(executionContext) {
+        const formContext = executionContext.getFormContext();
+        const selected = formContext.getAttribute("pl_jump_to_tab")?.getValue();
+        const target = DEMO_TAB_OPTIONS.find(function (opt) { return opt.value === selected; });
+        if (target) {
+            formContext.ui.moveTo(target.tab);
+        }
     }
     return {
         OnLoad,
         OnClickClose,
-        OnClickMoveTab
-    }
+        OnClickMoveTab,
+        OnClickJumpTab
+    };
 })();
 var DataverseDialogBuilder_Preview = (function () {
     async function OnLoad(executionContext) {

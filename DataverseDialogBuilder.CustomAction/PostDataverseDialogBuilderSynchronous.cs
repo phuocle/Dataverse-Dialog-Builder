@@ -1,4 +1,4 @@
-﻿using DataverseDialogBuilder.Shared;
+using DataverseDialogBuilder.Shared;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Extensions;
 using System;
@@ -33,8 +33,8 @@ namespace DataverseDialogBuilder.CustomAction
             var service = serviceFactory.CreateOrganizationService(context.UserId);
             var tracing = (ITracingService)serviceProvider.GetService(typeof(ITracingService));
             if (context.Stage != (int)StageEnum.PostOperation) throw new InvalidPluginExecutionException("Stage does not equals PostOperation");
-            if (context.PrimaryEntityName.ToLower() != "none") throw new InvalidPluginExecutionException("PrimaryEntityName does not equals none");
-            if (context.MessageName.ToLower() != "pl_DataverseDialogBuilder".ToLower()) throw new InvalidPluginExecutionException("MessageName does not equals pl_DataverseDialogBuilder");
+            if (context.PrimaryEntityName?.ToLower() != "none") throw new InvalidPluginExecutionException("PrimaryEntityName does not equals none");
+            if (context.MessageName?.ToLower() != "pl_DataverseDialogBuilder".ToLower()) throw new InvalidPluginExecutionException("MessageName does not equals pl_DataverseDialogBuilder");
             if (context.Mode != (int)ExecutionModeEnum.Synchronous) throw new InvalidPluginExecutionException("Execution does not equals Synchronous");
 
             tracing.DebugContext(context);

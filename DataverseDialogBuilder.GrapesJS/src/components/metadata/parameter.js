@@ -1,5 +1,4 @@
 import Helper from '../../helper';
-import * as Const from '../../const';
 
 export default (editor, options) => {
     return {

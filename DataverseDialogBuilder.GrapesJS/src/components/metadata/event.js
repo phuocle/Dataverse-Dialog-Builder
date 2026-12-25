@@ -105,28 +105,24 @@ export default (editor, options) => {
                     model?.view?.render();
                 },
                 getForControl(model) {
-                    let value = '';
                     const attr = model.getAttributes();
                     if (attr.eventtype === 'onclick') {
-                        editor
+                        const btn = editor
                             .getWrapper()
-                            .find('.DDBButton')
-                            .map((comp) => {
-                                if (comp.getAttributes().eventid === attr.uniqueid) {
-                                    value = `attribute="${comp.getAttributes().logicalname}"`;
-                                    return;
-                                }
-                            });
-                        return ` ${value}`;
+                            ?.find('.DDBButton')
+                            ?.find((comp) => comp.getAttributes().eventid === attr.uniqueid);
+                        if (btn) {
+                            return ` attribute="${Helper.escapeXml(Helper.toString(btn.getAttributes().logicalname))}"`;
+                        }
                     }
-                    return value;
+                    return '';
                 },
                 toFormXml() {
                     const attr = this.getAttributes();
                     return `
-<event name='${attr.eventtype}' application='false' active='false'${this.getForControl(this) }>
+<event name='${Helper.escapeXml(Helper.toString(attr.eventtype))}' application='false' active='false'${this.getForControl(this)}>
     <Handlers>
-        <Handler functionName='${attr.func}' libraryName='$webresource:${attr.lib}' handlerUniqueId='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' enabled='true' parameters='${Helper.UndefinedToEmpty(Helper.escapeXml(attr.parameters))}' passExecutionContext='${Helper.toTrueFalse(attr.context)}' />
+        <Handler functionName='${Helper.escapeXml(Helper.toString(attr.func))}' libraryName='$webresource:${Helper.escapeXml(Helper.toString(attr.lib))}' handlerUniqueId='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' enabled='true' parameters='${Helper.escapeXml(Helper.UndefinedToEmpty(attr.parameters))}' passExecutionContext='${Helper.toTrueFalse(attr.context)}' />
     </Handlers>
 </event>
 `;
@@ -139,7 +135,7 @@ export default (editor, options) => {
                     const parametersText = !Helper.isEmpty(attr.parameters) ? `, ${attr.parameters}` : '';
                     const contextText = Helper.isTrue(attr.context) ? `(executionContext${parametersText})` : `(${parametersText.length > 0 ? parametersText.substring(2) : ''})`;
                     model.setClass(`DDBEvent ${errorClass}`);
-                    el.innerHTML = `<span class='Bold'>Event ${attr.eventtype ?? ''}:</span> [${attr.lib ?? ''}] ${attr.func ?? ''} ${contextText}`;
+                    el.innerHTML = `<span class='Bold'>Event ${Helper.escapeHtml(attr.eventtype ?? '')}:</span> [${Helper.escapeHtml(attr.lib ?? '')}] ${Helper.escapeHtml(attr.func ?? '')} ${Helper.escapeHtml(contextText)}`;
                 },
             },
         },
