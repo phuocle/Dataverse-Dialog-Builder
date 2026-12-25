@@ -1,4 +1,4 @@
-﻿using DataverseDialogBuilder.Shared;
+using DataverseDialogBuilder.Shared;
 using DataverseDialogBuilder.Shared.Entities;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Messages;
@@ -7,6 +7,7 @@ using Microsoft.Xrm.Sdk.Query;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security;
 
 namespace DataverseDialogBuilder.CustomAction
 {
@@ -58,7 +59,7 @@ namespace DataverseDialogBuilder.CustomAction
         {
             var input = SimpleJson.DeserializeObject<Input_GetViewName>(json);
             string view_name = null;
-            if (input.view_id.Length != 0)
+            if (!string.IsNullOrWhiteSpace(input?.view_id) && Guid.TryParse(input.view_id, out var parsedViewId))
             {
                 var request = new RetrieveEntityRequest
                 {
@@ -70,7 +71,7 @@ namespace DataverseDialogBuilder.CustomAction
                 query.ColumnSet.AddColumn("savedqueryid");
                 query.ColumnSet.AddColumn("name");
                 query.Criteria.AddCondition("returnedtypecode", ConditionOperator.Equal, response.EntityMetadata.ObjectTypeCode);
-                query.Criteria.AddCondition("savedqueryid", ConditionOperator.Equal, Guid.Parse(input.view_id));
+                query.Criteria.AddCondition("savedqueryid", ConditionOperator.Equal, parsedViewId);
                 var rows = serviceAdmin.RetrieveMultiple(query);
                 view_name = rows.Entities.Count > 0 ? rows.Entities[0].GetAttributeValue<string>("name") : null;
             }
@@ -104,15 +105,15 @@ namespace DataverseDialogBuilder.CustomAction
             var response = (RetrieveAllOptionSetsResponse)serviceAdmin.Execute(request);
             var optionset = response.OptionSetMetadata.FirstOrDefault(x => x.Name == input.option_set_name);
             var values = new List<NameValue>();
-            if (optionset != null)
+            if (optionset is OptionSetMetadata optionSetMetadata)
             {
-                foreach (var option in ((OptionSetMetadata)optionset).Options)
+                foreach (var option in optionSetMetadata.Options)
                 {
                     values.Add(new NameValue
                     {
                         Name = option.Label?.UserLocalizedLabel?.Label ?? string.Empty,
                         Value = option?.Value == null ? "-1" : $"{option.Value}"
-                    }); ;
+                    });
                 }
             }
             values = values.OrderBy(x => x.Name).ToList();
@@ -163,8 +164,9 @@ namespace DataverseDialogBuilder.CustomAction
         {
             var input = SimpleJson.DeserializeObject<Input_GetLocalOptionSetValue>(json);
             var values = new List<NameValue>();
-            if (input.entity_logical_name?.Length > 0)
+            if (!string.IsNullOrEmpty(input?.entity_logical_name) && !string.IsNullOrEmpty(input.option_set_name) && input.option_set_name.Length > input.entity_logical_name.Length + 1)
             {
+                var targetAttrName = input.option_set_name.Substring(input.entity_logical_name.Length + 1);
                 var request = new RetrieveEntityRequest
                 {
                     LogicalName = input.entity_logical_name,
@@ -177,7 +179,7 @@ namespace DataverseDialogBuilder.CustomAction
                     {
                         if (!attr?.OptionSet?.IsGlobal ?? true)
                         {
-                            if (attr.LogicalName == input.option_set_name.Substring(input.entity_logical_name.Length + 1))
+                            if (attr.LogicalName == targetAttrName)
                             {
                                 foreach (var option in attr.OptionSet.Options)
                                 {
@@ -185,7 +187,7 @@ namespace DataverseDialogBuilder.CustomAction
                                     {
                                         Name = option.Label?.UserLocalizedLabel?.Label ?? string.Empty,
                                         Value = option?.Value == null ? "-1" : $"{option.Value}"
-                                    }); ;
+                                    });
                                 }
                             }
                         }
@@ -234,6 +236,8 @@ namespace DataverseDialogBuilder.CustomAction
         internal static string UpsertDialog(IPluginExecutionContext context, IOrganizationService serviceAdmin, IOrganizationService service, ITracingService tracing, string json)
         {
             var input = SimpleJson.DeserializeObject<Input_UpsertDialog>(json);
+            if (string.IsNullOrWhiteSpace(input?.logical_name))
+                throw new InvalidPluginExecutionException("Missing required field: logical_name.");
             var SystemFormApi = ReadSystemForm();
             var FormId = Guid.Empty;
             if (SystemFormApi.Exist())
@@ -253,7 +257,7 @@ namespace DataverseDialogBuilder.CustomAction
                     IntroducedVersion = "1.0.0.0",
                     Type = Shared.Entities.SystemFormOptionSets.Type.Dialog
                 };
-                serviceAdmin.Create(create);
+                FormId = serviceAdmin.Create(create);
             }
             else
             {
@@ -284,7 +288,7 @@ namespace DataverseDialogBuilder.CustomAction
                 var fetchData = new
                 {
                     type = "8",
-                    uniquename = input.logical_name
+                    uniquename = SecurityElement.Escape(input.logical_name)
                 };
                 var fetchXml = $@"
 <fetch version='1.0' output-format='xml-platform' mapping='logical' distinct='false'>
@@ -339,8 +343,9 @@ namespace DataverseDialogBuilder.CustomAction
         {
             var input = SimpleJson.DeserializeObject<Input_GetLocalTwoOptionSetValue>(json);
             var values = new List<NameValue>();
-            if (input.entity_logical_name?.Length > 0)
+            if (!string.IsNullOrEmpty(input?.entity_logical_name) && !string.IsNullOrEmpty(input.option_set_name) && input.option_set_name.Length > input.entity_logical_name.Length + 1)
             {
+                var targetAttrName = input.option_set_name.Substring(input.entity_logical_name.Length + 1);
                 var request = new RetrieveEntityRequest
                 {
                     LogicalName = input.entity_logical_name,
@@ -353,7 +358,7 @@ namespace DataverseDialogBuilder.CustomAction
                     {
                         if (!attr?.OptionSet?.IsGlobal ?? true)
                         {
-                            if (attr.LogicalName == input.option_set_name.Substring(input.entity_logical_name.Length + 1))
+                            if (attr.LogicalName == targetAttrName)
                             {
                                 values.Add(new NameValue { Name = attr.OptionSet.TrueOption?.Label?.UserLocalizedLabel?.Label ?? string.Empty, Value = $"{attr.OptionSet?.TrueOption?.Value}" });
                                 values.Add(new NameValue { Name = attr.OptionSet.FalseOption?.Label?.UserLocalizedLabel?.Label ?? string.Empty, Value = $"{attr.OptionSet?.FalseOption?.Value}" });
@@ -489,7 +494,7 @@ namespace DataverseDialogBuilder.CustomAction
                 var fetchData = new
                 {
                     type = "8",
-                    formid = input.formid
+                    formid = SecurityElement.Escape(input?.formid ?? string.Empty)
                 };
                 var fetchXml = $@"
 <fetch version='1.0' output-format='xml-platform' mapping='logical' distinct='false'>
@@ -515,7 +520,7 @@ namespace DataverseDialogBuilder.CustomAction
   </entity>
 </fetch>";
             var rows = serviceAdmin.RetrieveMultiple<Organization>(fetchXml);
-            return rows[0].LanguageCode;
+            return rows.Count > 0 ? rows[0].LanguageCode : null;
         }
 
         internal static string GetLanguageCode(IPluginExecutionContext context, IOrganizationService serviceAdmin, IOrganizationService service, ITracingService tracing, string json)
