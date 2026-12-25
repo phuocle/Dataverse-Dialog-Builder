@@ -143,5 +143,43 @@ namespace DataverseDialogBuilder.CustomAction.Tests
             Assert.Equal(true, parsed["ok"]);
             Assert.Equal(1L, Convert.ToInt64(parsed["object_type_code"]));
         }
+
+        [Theory]
+        [InlineData("GetViewId", "{\"entity_logical_name\":\"account\",\"view_name\":\"Active Accounts\"}")]
+        [InlineData("GetVisualizationId", "{\"entity_logical_name\":\"account\",\"visualization_name\":\"Chart\"}")]
+        [InlineData("GetViewName", "{\"entity_logical_name\":\"account\",\"view_id\":\"\"}")]
+        [InlineData("GetGlobalOptionSet", "{}")]
+        [InlineData("GetGlobalOptionSetValue", "{\"option_set_name\":\"pl_global\"}")]
+        [InlineData("GetLocalOptionSet", "{\"entity_logical_name\":\"\"}")]
+        [InlineData("GetLocalOptionSetValue", "{\"entity_logical_name\":\"\",\"option_set_name\":\"\"}")]
+        [InlineData("GetCharts", "{\"entity_logical_name\":\"account\"}")]
+        [InlineData("UpsertDialog", "{\"logical_name\":\"pl_test\",\"description\":\"D\",\"full_description\":\"\",\"from_xml\":\"<form/>\"}")]
+        [InlineData("GetLocalTwoOptionSet", "{\"entity_logical_name\":\"\"}")]
+        [InlineData("GetLocalTwoOptionSetValue", "{\"entity_logical_name\":\"\",\"option_set_name\":\"\"}")]
+        [InlineData("IsGlobalOptionSet", "{\"option_set_name\":\"pl_global\"}")]
+        [InlineData("ParseLocalOptionSet", "{\"option_set_name\":\"\"}")]
+        [InlineData("GetForm", "{\"formid\":\"00000000-0000-0000-0000-000000000000\"}")]
+        [InlineData("GetLanguageCode", "{}")]
+        public void Execute_DispatchesAllRemainingActionRoutes(string functionName, string inputJson)
+        {
+            var (provider, ctxMock, adminMock) = CreatePluginHarness(f: functionName, input: inputJson);
+
+            var metadata = new EntityMetadata { LogicalName = "account" };
+            typeof(EntityMetadata).GetProperty("ObjectTypeCode").SetValue(metadata, 1);
+            adminMock.Setup(s => s.Execute(It.IsAny<RetrieveEntityRequest>()))
+                     .Returns(new RetrieveEntityResponse { Results = new ParameterCollection { { "EntityMetadata", metadata } } });
+            adminMock.Setup(s => s.Execute(It.IsAny<RetrieveAllOptionSetsRequest>()))
+                     .Returns(new RetrieveAllOptionSetsResponse { Results = new ParameterCollection { { "OptionSetMetadata", Array.Empty<OptionSetMetadataBase>() } } });
+            adminMock.Setup(s => s.RetrieveMultiple(It.IsAny<Microsoft.Xrm.Sdk.Query.QueryBase>()))
+                     .Returns(new EntityCollection());
+            adminMock.Setup(s => s.Create(It.IsAny<Entity>())).Returns(Guid.NewGuid());
+
+            var plugin = new PostDataverseDialogBuilderSynchronous();
+            plugin.Execute(provider);
+
+            var outputJson = ctxMock.Object.OutputParameters["output"] as string;
+            var parsed = SimpleJson.DeserializeObject<Dictionary<string, object>>(outputJson);
+            Assert.Equal(true, parsed["ok"]);
+        }
     }
 }

@@ -377,6 +377,36 @@ namespace DataverseDialogBuilder.CustomAction.Tests
             var langJson = Action.GetLanguageCode(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, "{}");
             var langRes = SimpleJson.DeserializeObject<Dictionary<string, object>>(langJson);
             Assert.Equal(1033L, Convert.ToInt64(langRes["languagecode"]));
+
+            // Not-found form returns empty SystemForm without throwing
+            _admin.Setup(s => s.RetrieveMultiple(It.Is<FetchExpression>(f => f.Query.Contains("systemform"))))
+                  .Returns(new EntityCollection());
+            var missingJson = Action.GetForm(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, $"{{\"formid\":\"{Guid.NewGuid()}\"}}");
+            var missingRes = SimpleJson.DeserializeObject<Dictionary<string, object>>(missingJson);
+            Assert.Equal(true, missingRes["ok"]);
+            Assert.Null(missingRes["formxml"]);
+        }
+
+        [Fact]
+        public void ParseLocalOptionSet_ReturnsEmptyStrings_WhenEmptyOrNotFound()
+        {
+            var emptyJson = Action.ParseLocalOptionSet(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, "{\"option_set_name\":\"\"}");
+            var emptyRes = SimpleJson.DeserializeObject<Dictionary<string, object>>(emptyJson);
+            Assert.Equal(true, emptyRes["ok"]);
+            Assert.Equal(string.Empty, emptyRes["entity_logical_name"]);
+            Assert.Equal(string.Empty, emptyRes["option_set_name"]);
+
+            var allEntities = new RetrieveAllEntitiesResponse
+            {
+                Results = new ParameterCollection { { "EntityMetadata", new[] { new EntityMetadata { LogicalName = "account" } } } }
+            };
+            _admin.Setup(s => s.Execute(It.IsAny<RetrieveAllEntitiesRequest>())).Returns(allEntities);
+            _admin.Setup(s => s.Execute(It.Is<RetrieveEntityRequest>(r => r.LogicalName == "account")))
+                  .Returns(MakeEntityResponse("account", 1, Array.Empty<AttributeMetadata>()));
+            var notFoundJson = Action.ParseLocalOptionSet(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, "{\"option_set_name\":\"account_missingattr\"}");
+            var notFoundRes = SimpleJson.DeserializeObject<Dictionary<string, object>>(notFoundJson);
+            Assert.Equal(string.Empty, notFoundRes["entity_logical_name"]);
+            Assert.Equal(string.Empty, notFoundRes["option_set_name"]);
         }
     }
 }
