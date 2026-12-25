@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import xml2js from 'xml2js';
+import { parseXmlToObject, serializeXmlNode } from '../src/xmlParser';
 import {
     buildControlDescriptionMap,
     getFirstCustomControl,
@@ -107,15 +107,28 @@ describe('Commands pure helpers & FormXML parsing', () => {
         expect(childAttrs.logicalname).toBe('');
     });
 
-    it('parses real reference FormXML dialog files from DataverseDialogBuilder.Others without error', async () => {
+    it('parseXmlToObject and serializeXmlNode handle attributes, text, single/array children, and round-trip serialization', () => {
+        const xml = `<form><controlDescriptions><controlDescription forControl="{AAA}"><customControl name="MyCtrl"><parameters><fetchxml type="SingleLine.Text">pl_fetch</fetchxml></parameters></customControl></controlDescription></controlDescriptions><rows><row><cell id="{1}"/></row><row><cell id="{2}"/></row></rows></form>`;
+        const parsed = parseXmlToObject(xml);
+        const cd = parsed.form.controldescriptions.controldescription;
+        expect(cd.$.forControl).toBe('{AAA}');
+        expect(cd.customcontrol.$.name).toBe('MyCtrl');
+        expect(cd.customcontrol.parameters.fetchxml.$).toEqual({ type: 'SingleLine.Text' });
+        expect(cd.customcontrol.parameters.fetchxml._).toBe('pl_fetch');
+        expect(Array.isArray(parsed.form.rows.row)).toBe(true);
+        expect(parsed.form.rows.row).toHaveLength(2);
+        expect(serializeXmlNode(cd)).toContain('forControl="{AAA}"');
+        expect(() => parseXmlToObject('<form><broken></form>')).toThrow('Invalid XML');
+    });
+
+    it('parses real reference FormXML dialog files from DataverseDialogBuilder.Others without error', () => {
         const othersDir = path.resolve(__dirname, '../../DataverseDialogBuilder.Others/main');
         if (!fs.existsSync(othersDir)) return;
-        const xmlFiles = fs.readdirSync(othersDir).filter((f) => f.endsWith('.xml')).slice(0, 10);
-        const parser = new xml2js.Parser({ explicitArray: false, trim: true, normalizeTags: true });
+        const xmlFiles = fs.readdirSync(othersDir).filter((f) => f.endsWith('.xml')).slice(0, 25);
 
         for (const file of xmlFiles) {
             const raw = fs.readFileSync(path.join(othersDir, file), 'utf8');
-            const parsed = await parser.parseStringPromise(raw);
+            const parsed = parseXmlToObject(raw);
             expect(parsed).toBeDefined();
             if (parsed.form?.controldescriptions) {
                 const map = buildControlDescriptionMap(parsed.form.controldescriptions);

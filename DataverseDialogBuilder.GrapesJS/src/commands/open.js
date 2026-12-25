@@ -1,5 +1,5 @@
-import xml2js from 'xml2js';
 import xmlFormat from 'xml-formatter';
+import { parseXmlToObject, serializeXmlNode } from '../xmlParser';
 import Helper from '../helper';
 import * as Const from '../const';
 import * as Crm from '../crm';
@@ -82,12 +82,7 @@ export function getFirstHandler(event) {
 }
 
 export async function loadForm(editor, output) {
-    const parser = new xml2js.Parser({
-        explicitArray: false,
-        trim: true,
-        normalizeTags: true,
-    });
-    const result = await parser.parseStringPromise(output.formxml);
+    const result = parseXmlToObject(output.formxml);
     const { clientresources, controldescriptions, events, formparameters, header, tabs, footer } = result.form || {};
 
     const cdMap = buildControlDescriptionMap(controldescriptions);
@@ -597,15 +592,12 @@ export async function loadForm(editor, output) {
 
     const addUnknown = (container, row) => {
         const unknown = container.append(block_unknown)[0];
-        const rowBuilder = new xml2js.Builder({ headless: true, rootName: 'row' });
-        const xml = xmlFormat.minify(rowBuilder.buildObject(row));
+        const rawRowXml = serializeXmlNode(row);
+        const xml = rawRowXml ? xmlFormat.minify(rawRowXml) : '';
 
         const controlDescription = getControlDescription(row);
-        let control_description = '';
-        if (controlDescription) {
-            const cdBuilder = new xml2js.Builder({ headless: true, rootName: 'controlDescription' });
-            control_description = xmlFormat.minify(cdBuilder.buildObject(controlDescription));
-        }
+        const rawCdXml = serializeXmlNode(controlDescription);
+        const control_description = rawCdXml ? xmlFormat.minify(rawCdXml) : '';
 
         unknown.setAttributes({
             ...unknown.getAttributes(),
