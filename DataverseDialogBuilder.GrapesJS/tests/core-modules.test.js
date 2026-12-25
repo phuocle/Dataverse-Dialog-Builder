@@ -244,7 +244,7 @@ describe('Core src/ modules full coverage', () => {
             };
             loadPanels({ Panels: panels });
             expect(panels.addPanel).toHaveBeenCalledWith({ id: 'options_left', visible: true });
-            expect(panels.addButton).toHaveBeenCalledTimes(9);
+            expect(panels.addButton).toHaveBeenCalledTimes(11);
             expect(panels.removeButton).toHaveBeenCalledTimes(7);
         });
     });

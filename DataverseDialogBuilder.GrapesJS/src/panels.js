@@ -14,7 +14,13 @@ export default (editor, opts = {}) => {
         id: 'button_save_publish', className: 'fa fa-floppy-o', attributes: { title: 'Save & Publish' }, active: false, command: 'command_save_publish'
     });
     panels.addButton('options', {
+        id: 'button_clone', className: 'fa fa-clone', attributes: { title: 'Save As / Clone' }, active: false, command: 'command_clone'
+    });
+    panels.addButton('options', {
         id: 'button_preview', className: 'fa fa-play', attributes: { title: 'Preview' }, active: false, command: 'command_preview'
+    });
+    panels.addButton('options', {
+        id: 'button_snippet', className: 'fa fa-file-code-o', attributes: { title: 'Copy OpenDialog JS/TS' }, active: false, command: 'command_snippet'
     });
     panels.addButton('options', {
         id: 'button_logicalname', className: 'fa fa-hashtag', attributes: { title: 'Show/Hide LogicalName' }, active: false, command: 'command_logicalname'
