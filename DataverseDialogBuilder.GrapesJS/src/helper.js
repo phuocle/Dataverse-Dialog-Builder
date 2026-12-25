@@ -223,127 +223,104 @@ const helpers = {
         };
 
         const getControlDescriptions = () => {
-            const getControlDescription = (forControl, controlName, parameters) => `
-<controlDescription forControl='{${esc(forControl)}}'>
-    <customControl name='${esc(controlName)}' formFactor='0'>${parameters}</customControl>
-    <customControl name='${esc(controlName)}' formFactor='1'>${parameters}</customControl>
-    <customControl name='${esc(controlName)}' formFactor='2'>${parameters}</customControl>
-    <customControl name='${esc(controlName)}' formFactor='3'>${parameters}</customControl>
-</controlDescription>
-`;
+            const getControlDescription = (forControl, controlName, parameters) =>
+                `<controlDescription forControl='{${esc(forControl)}}'>${[0, 1, 2, 3].map((ff) => `<customControl name='${esc(controlName)}' formFactor='${ff}'>${parameters}</customControl>`).join('')}</controlDescription>`;
 
             const wrapper = editor.getWrapper();
             if (!wrapper) return '';
 
+            const paramTags = (entries) => `<parameters>${entries.map(([tag, type, val, extra = '']) => `<${tag}${extra} type='${type}'>${esc(val)}</${tag}>`).join('')}</parameters>`;
+
+            const specs = [
+                {
+                    selector: '.DDBControlAdvFind',
+                    controlName: ControlName.MscrmControls_ConditionBuilder_ConditionBuilderControl,
+                    params: (a) => paramTags([
+                        ['entitylogicalname', 'SingleLine.Text', a.para_entitylogicalname],
+                        ['fetchxml', 'SingleLine.Text', a.para_fetchxml],
+                        ['isvalid', 'Boolean', a.para_isvalid],
+                        ['validationerrormessage', 'SingleLine.Text', a.para_validationerrormessage],
+                    ]),
+                },
+                {
+                    selector: '.DDBControlAdvFindAndResult',
+                    controlName: ControlName.MscrmControls_RollupQuery_RollupQueryEditorControl,
+                    params: (a) => paramTags([
+                        ['entitylogicalname', 'SingleLine.Text', a.para_entitylogicalname],
+                        ['fetchxml', 'SingleLine.Text', a.para_fetchxml],
+                    ]),
+                },
+                {
+                    selector: '.DDBControlAdvFindResult',
+                    controlName: ControlName.MscrmControls_Grid_FetchXmlResultsViewer,
+                    params: (a) => paramTags([
+                        ['entitylogicalname', 'SingleLine.Text', a.para_entitylogicalname],
+                        ['fetchxml', 'SingleLine.Text', a.para_fetchxml],
+                        ['layoutxml', 'SingleLine.Text', a.para_layout_xml],
+                        ['selectedrecords', 'Multiple', a.para_selected_records],
+                    ]),
+                },
+                {
+                    selector: '.DDBControlUpload',
+                    controlName: ControlName.MscrmControls_FieldControls_FileUploaderControl,
+                    params: (a) => paramTags([
+                        ['value', 'SingleLine.Text', a.logicalname],
+                        ['filename', 'SingleLine.Text', a.para_attachment_file_name],
+                        ['size', 'Whole.None', a.para_uploaded_file_size],
+                    ]),
+                },
+                {
+                    selector: '.DDBControlRichTextBox',
+                    controlName: ControlName.MscrmControls_RichTextEditor_RichTextEditorControl,
+                    params: (a) => (this.isEmpty(a.lib) ? '' : `<parameters><configUrl static="true" type="SingleLine.URL">${esc(a.lib)}</configUrl></parameters>`),
+                },
+                {
+                    selector: '.DDBControlEntityOptionSet',
+                    controlName: ControlName.MscrmControls_FieldControls_EntityOptionSetControl,
+                    params: (a) => paramTags([['value', 'SingleLine.Text', a.para_entitylogicalname]]),
+                },
+                {
+                    selector: '.DDBControlDateTime',
+                    when: (a) => a.datetimetype === 'Time',
+                    controlName: ControlName.MscrmControls_FieldControls_TimeControl,
+                    params: (a) => paramTags([['value', 'DateAndTime.DateAndTime', a.logicalname]]),
+                },
+                {
+                    selector: '.DDBControlUnknown',
+                    raw: (a) => (!this.isEmpty(a.control_description) ? a.control_description : ''),
+                },
+                {
+                    selector: '.DDBControlMultiselectLookup',
+                    controlName: ControlName.MscrmControls_AppCommon_PartyListWrapper,
+                    params: (a) => `<parameters><targetEntities type="SingleLine.Text">${esc(a.para_targetentities)}</targetEntities><selectedEntities type="SingleLine.Text">${esc(a.para_selectedentities)}</selectedEntities><isDisabled type="SingleLine.Text">${esc(a.para_isdisabled)}</isDisabled><disableMru type="SingleLine.Text">${esc(a.para_disablemru)}</disableMru></parameters>`,
+                },
+                {
+                    selector: '.DDBControlTextBox',
+                    when: (a) => a.textboxtype === 'Phone',
+                    controlName: ControlName.MscrmControls_FieldControls_PhoneNumberControl,
+                    params: (a) => paramTags([['value', 'SingleLine.Phone', a.logicalname]]),
+                },
+                {
+                    selector: '.DDBControlTwoOptions',
+                    when: (a) => a.twooptionstype === 'Toggle',
+                    controlName: ControlName.MscrmControls_FieldControls_ToggleControl,
+                    params: (a) => paramTags([['value', 'TwoOptions', a.logicalname]]),
+                },
+            ];
+
             let controlDescription = '';
-            wrapper.find('.DDBControlAdvFind').forEach((comp) => {
-                const attr = comp.getAttributes();
-                const parameters = `
-<parameters>
-    <entitylogicalname type='SingleLine.Text'>${esc(attr.para_entitylogicalname)}</entitylogicalname>
-    <fetchxml type='SingleLine.Text'>${esc(attr.para_fetchxml)}</fetchxml>
-    <isvalid type='Boolean'>${esc(attr.para_isvalid)}</isvalid>
-    <validationerrormessage type='SingleLine.Text'>${esc(attr.para_validationerrormessage)}</validationerrormessage>
-</parameters>`;
-                controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_ConditionBuilder_ConditionBuilderControl, parameters);
+            specs.forEach((spec) => {
+                wrapper.find(spec.selector).forEach((comp) => {
+                    const attr = comp.getAttributes();
+                    if (spec.raw) {
+                        controlDescription += spec.raw(attr);
+                    } else if (!spec.when || spec.when(attr)) {
+                        controlDescription += getControlDescription(attr.uniqueid, spec.controlName, spec.params(attr));
+                    }
+                });
             });
-            wrapper.find('.DDBControlAdvFindAndResult').forEach((comp) => {
-                const attr = comp.getAttributes();
-                const parameters = `
-<parameters>
-    <entitylogicalname type='SingleLine.Text'>${esc(attr.para_entitylogicalname)}</entitylogicalname>
-    <fetchxml type='SingleLine.Text'>${esc(attr.para_fetchxml)}</fetchxml>
-</parameters>`;
-                controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_RollupQuery_RollupQueryEditorControl, parameters);
-            });
-            wrapper.find('.DDBControlAdvFindResult').forEach((comp) => {
-                const attr = comp.getAttributes();
-                const parameters = `
-<parameters>
-    <entitylogicalname type='SingleLine.Text'>${esc(attr.para_entitylogicalname)}</entitylogicalname>
-    <fetchxml type='SingleLine.Text'>${esc(attr.para_fetchxml)}</fetchxml>
-    <layoutxml type='SingleLine.Text'>${esc(attr.para_layout_xml)}</layoutxml>
-    <selectedrecords type='Multiple'>${esc(attr.para_selected_records)}</selectedrecords>
-</parameters>`;
-                controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_Grid_FetchXmlResultsViewer, parameters);
-            });
-            wrapper.find('.DDBControlUpload').forEach((comp) => {
-                const attr = comp.getAttributes();
-                const parameters = `
-<parameters>
-    <value type="SingleLine.Text">${esc(attr.logicalname)}</value>
-    <filename type="SingleLine.Text">${esc(attr.para_attachment_file_name)}</filename>
-    <size type="Whole.None">${esc(attr.para_uploaded_file_size)}</size>
-</parameters>`;
-                controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_FieldControls_FileUploaderControl, parameters);
-            });
-            wrapper.find('.DDBControlRichTextBox').forEach((comp) => {
-                const attr = comp.getAttributes();
-                const parameters = `
-<parameters>
-    <configUrl static="true" type="SingleLine.URL">${esc(attr.lib)}</configUrl>
-</parameters>`;
-                controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_RichTextEditor_RichTextEditorControl, this.isEmpty(attr.lib) ? '' : parameters);
-            });
-            wrapper.find('.DDBControlEntityOptionSet').forEach((comp) => {
-                const attr = comp.getAttributes();
-                const parameters = `
-    <parameters>
-        <value type='SingleLine.Text'>${esc(attr.para_entitylogicalname)}</value>
-    </parameters>`;
-                controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_FieldControls_EntityOptionSetControl, parameters);
-            });
-            wrapper.find('.DDBControlDateTime').forEach((comp) => {
-                const attr = comp.getAttributes();
-                if (attr.datetimetype === 'Time') {
-                    const parameters = `
-    <parameters>
-        <value type='DateAndTime.DateAndTime'>${esc(attr.logicalname)}</value>
-    </parameters>`;
-                    controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_FieldControls_TimeControl, parameters);
-                }
-            });
-            wrapper.find('.DDBControlUnknown').forEach((comp) => {
-                const attr = comp.getAttributes();
-                if (!this.isEmpty(attr.control_description)) {
-                    controlDescription += attr.control_description;
-                }
-            });
-            wrapper.find('.DDBControlMultiselectLookup').forEach((comp) => {
-                const attr = comp.getAttributes();
-                const parameters = `
-    <parameters>
-        <targetEntities type="SingleLine.Text">${esc(attr.para_targetentities)}</targetEntities>
-        <selectedEntities type="SingleLine.Text">${esc(attr.para_selectedentities)}</selectedEntities>
-        <isDisabled type="SingleLine.Text">${esc(attr.para_isdisabled)}</isDisabled>
-        <disableMru type="SingleLine.Text">${esc(attr.para_disablemru)}</disableMru>
-    </parameters>`;
-                controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_AppCommon_PartyListWrapper, parameters);
-            });
-            wrapper.find('.DDBControlTextBox').forEach((comp) => {
-                const attr = comp.getAttributes();
-                if (attr.textboxtype === 'Phone') {
-                    const parameters = `
-    <parameters>
-        <value type='SingleLine.Phone'>${esc(attr.logicalname)}</value>
-    </parameters>`;
-                    controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_FieldControls_PhoneNumberControl, parameters);
-                }
-            });
-            wrapper.find('.DDBControlTwoOptions').forEach((comp) => {
-                const attr = comp.getAttributes();
-                if (attr.twooptionstype === 'Toggle') {
-                    const parameters = `
-    <parameters>
-        <value type='TwoOptions'>${esc(attr.logicalname)}</value>
-    </parameters>`;
-                    controlDescription += getControlDescription(attr.uniqueid, ControlName.MscrmControls_FieldControls_ToggleControl, parameters);
-                }
-            });
-            if (controlDescription.length > 0) {
-                return `<controlDescriptions>${controlDescription}</controlDescriptions>`;
-            }
-            return '';
+
+            return controlDescription.length > 0 ? `<controlDescriptions>${controlDescription}</controlDescriptions>` : '';
         };
 
         const dialog = `<form>${getParameters()}${getEvents()}${getJavaScripts()}${header?.toFormXml() ?? ''}${tabs?.toFormXml() ?? ''}${footer?.toFormXml() ?? ''}${getControlDescriptions()}</form>`;

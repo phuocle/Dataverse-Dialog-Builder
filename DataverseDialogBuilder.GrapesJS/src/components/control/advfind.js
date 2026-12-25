@@ -1,147 +1,36 @@
-import { v4 as uuidv4 } from 'uuid';
 import Helper from '../../helper';
-import * as Const from '../../const';
 import * as GUID from '../../guid';
+import {
+    baseControlTraits,
+    paramSelectTrait,
+    visibleTrait,
+    buildControlRowXml,
+    createControlComponent,
+} from './baseControl';
 
-export default (editor, options) => {
-    return {
-        type: 'ControlAdvFindComponent',
-        methods: {
-            isComponent: (el) => {
-                if (el && el.classList && el.classList.contains('DDBControlAdvFind')) {
-                    return { type: 'ControlAdvFindComponent' };
-                }
-                return false;
-            },
-            model: {
-                defaults: {
-                    name: 'AdvFind',
-                    classes: ['DDBControlAdvFind'],
-
-                    copyable: true,
-                    badgable: false,
-                    highlightable: false,
-                    hoverable: false,
-
-                    draggable: '.DDBSection',
-                    droppable: false,
-                    traits: [
-                        {
-                            type: 'text-readonly',
-                            name: 'id',
-                            label: 'Id',
-                            attributes: {
-                                style: Const.DisplayNone
-                            }
-                        },
-                        {
-                            type: 'text-readonly',
-                            name: 'uniqueid',
-                            label: 'UniqueId',
-                            attributes: {
-                                style: Const.DisplayNone
-                            }
-                        },
-                        {
-                            type: 'text-readonly',
-                            name: 'type',
-                            label: 'Type',
-                            value: 'AdvancedFind'
-                        },
-                        {
-                            type: 'text',
-                            name: 'logicalname',
-                            label: 'Logical Name (*)',
-                            attributes: {
-                                id: "DDBLowercase"
-                            }
-                        },
-                        {
-                            type: 'select',
-                            name: 'para_entitylogicalname',
-                            label: 'Parameter Entity Logical Name (SafeString) (*)'
-                        },
-                        {
-                            type: 'select',
-                            name: 'para_fetchxml',
-                            label: 'Parameter FetchXml (SafeString) (*)'
-                        },
-                        {
-                            type: 'select',
-                            name: 'para_isvalid',
-                            label: 'Parameter Is Valid (Boolean) (*)'
-                        },
-                        {
-                            type: 'select',
-                            name: 'para_validationerrormessage',
-                            label: 'Parameter Validation Error Message (SafeString) (*)'
-                        },
-                        {
-                            type: 'checkbox',
-                            name: 'visible',
-                            label: 'Visible',
-                            valueTrue: '1',
-                            valueFalse: '0',
-                            default: '1'
-                        }
-                    ],
-                },
-                init() {
-                    const model = this;
-                    const attr = model.getAttributes();
-                    if (Helper.isEmpty(attr.id)) {
-                        model.addAttributes({
-                            id: uuidv4().toUpperCase(),
-                            uniqueid: uuidv4().toUpperCase(),
-                        });
-                    }
-                    model.listenTo(model, 'change:attributes:logicalname', model.changedAdvFind);
-                    model.listenTo(model, 'change:attributes:visible', model.changedAdvFind);
-                    model.listenTo(model, 'change:attributes:para_fetchxml', model.changedAdvFind);
-                    model.listenTo(model, 'change:attributes:para_entitylogicalname', model.changedAdvFind);
-                    model.listenTo(model, 'change:attributes:para_validationerrormessage', model.changedAdvFind);
-                    model.listenTo(model, 'change:attributes:para_isvalid', model.changedAdvFind);
-                },
-                changedAdvFind() {
-                    this?.view?.render();
-                },
-                toFormXml() {
-                    const model = this;
-                    const attr = model.getAttributes();
-                    return `
-<row>
-    <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}'>
-        <labels>
-            <label description='' languagecode='${Helper.getLanguageCode(editor)}' />
-        </labels>
-        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${attr.logicalname}' classid='${GUID.PLACE_HOLDER_CONTROL}' disabled='false' isunbound='true'>
-            <parameters>
-                <MaxLength>8388608</MaxLength>
-                <Format>SingleLineOfText</Format>
-            </parameters>
-        </control>
-    </cell>
-</row>
-`;
-                },
-            },
-            view: {
-                onRender({ el, model }) {
-                    const attr = model.getAttributes();
-                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.para_fetchxml) || Helper.isEmpty(attr.para_entitylogicalname) || Helper.isEmpty(attr.para_validationerrormessage) || Helper.isEmpty(attr.para_isvalid) ? 'BackgroundRed' : '';
-                    const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
-                    model.onAll((comp) => {
-                        if (comp.view.el.classList.contains('DDBControlLabel')) {
-                            comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `ADVANCED FIND ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
-                        }
-                        if (comp.view.el.classList.contains('DDBControlControl')) {
-                            comp.view.el.innerHTML = `ADVANCED FIND`;
-                        }
-                    });
-                    return this;
-                },
-            },
-        },
-    };
-};
+export default (editor) => createControlComponent(editor, {
+    type: 'ControlAdvFindComponent',
+    className: 'DDBControlAdvFind',
+    name: 'Advanced Find',
+    traits: [
+        ...baseControlTraits('Advanced Find'),
+        paramSelectTrait('para_entitylogicalname', 'Parameter Entity Logical Name (SafeString) (*)'),
+        paramSelectTrait('para_fetchxml', 'Parameter FetchXml (SafeString) (*)'),
+        paramSelectTrait('para_isvalid', 'Parameter Is Valid (Boolean) (*)'),
+        paramSelectTrait('para_validationerrormessage', 'Parameter Validation Error Message (SafeString) (*)'),
+        visibleTrait(),
+    ],
+    watchAttrs: ['logicalname', 'visible', 'para_fetchxml', 'para_entitylogicalname', 'para_validationerrormessage', 'para_isvalid'],
+    changeHandlerName: 'changedAdvFind',
+    toFormXml: (attr) => buildControlRowXml(editor, attr, {
+        classid: GUID.PLACE_HOLDER_CONTROL,
+        label: '',
+        controlAttrs: `disabled='false'`,
+        parameters: '<MaxLength>8388608</MaxLength><Format>SingleLineOfText</Format>',
+    }),
+    render: {
+        isError: (attr) => Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.para_fetchxml) || Helper.isEmpty(attr.para_entitylogicalname) || Helper.isEmpty(attr.para_validationerrormessage) || Helper.isEmpty(attr.para_isvalid),
+        fixedLabel: 'ADVANCED FIND',
+        controlText: 'ADVANCED FIND',
+    },
+});
