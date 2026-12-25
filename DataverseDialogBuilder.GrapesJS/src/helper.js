@@ -142,22 +142,8 @@ const helpers = {
     },
     escapeXml: (unsafe) => {
         if (unsafe === undefined || unsafe === null) return '';
-        return String(unsafe).replace(/[<>&'"]/g, (c) => {
-            switch (c) {
-                case '<':
-                    return '&lt;';
-                case '>':
-                    return '&gt;';
-                case '&':
-                    return '&amp;';
-                case "'":
-                    return '&apos;';
-                case '"':
-                    return '&quot;';
-                default:
-                    return c;
-            }
-        });
+        const map = { '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' };
+        return String(unsafe).replace(/[<>&'"]/g, (c) => map[c]);
     },
     escapeHtml: (unsafe) => {
         return helpers.escapeXml(unsafe);

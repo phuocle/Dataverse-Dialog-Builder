@@ -49,6 +49,7 @@ describe('Helper utilities', () => {
         expect(Helper.cleanGUIDWithDefaultNewGuid('{abc-123}')).toBe('ABC-123');
         expect(Helper.cleanGUIDWithDefaultNewGuid('')).toMatch(/^[0-9A-F-]{36}$/);
         expect(Helper.toGuid('{undefined}')).toMatch(/^[0-9a-f-]{36}$/);
+        expect(Helper.toGuid('{ABC-123}')).toBe('ABC-123');
     });
 
     it('getRowsClass avoids Rowundefined and caps at Row10', () => {
