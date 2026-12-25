@@ -16,7 +16,7 @@ export default (editor, options) => {
             model: {
                 defaults: {
                     name: 'RichTextBox',
-                    classes: ['DDBRichTextBox'],
+                    classes: ['DDBControlRichTextBox'],
                     copyable: true,
                     badgable: false,
                     hoverable: false,
@@ -95,15 +95,17 @@ export default (editor, options) => {
                         });
                     }
                     model.listenTo(model, 'change:attributes:logicalname', model.changedRichTextBox);
+                    model.listenTo(model, 'change:attributes:lib', model.changedRichTextBox);
                     model.listenTo(model, 'change:attributes:visible', model.changedRichTextBox);
                     model.listenTo(model, 'change:attributes:rows', model.changedRichTextBox);
                     model.changedRichTextBox();
                 },
-                changedRichTextBox(el) {
+                changedRichTextBox() {
                     const model = this;
                     const attr = model.getAttributes();
                     if (!Helper.isEmpty(attr.lib)) {
-                        model.getTrait('button_lib').attributes.text = attr.lib;
+                        const trait = model.getTrait('button_lib');
+                        if (trait?.attributes) trait.attributes.text = attr.lib;
                     }
                     model?.view?.render();
                 },
@@ -118,11 +120,11 @@ export default (editor, options) => {
                     }
                     return `
 <row>
-    <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}' rowspan='${attr.rows}'>
+    <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}' rowspan='${Helper.toNumberWithDefault(attr.rows, 1)}'>
         <labels>
             <label description='' languagecode='${Helper.getLanguageCode(editor)}' />
         </labels>
-        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${attr.logicalname}' classid='${GUID.PLACE_HOLDER_CONTROL}' isrequired='false' disabled='false' isunbound='true' />
+        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${Helper.escapeXml(Helper.toString(attr.logicalname))}' classid='${GUID.PLACE_HOLDER_CONTROL}' isrequired='false' disabled='false' isunbound='true' />
     </cell>
 </row>
 ${rowsAdded}
@@ -130,19 +132,21 @@ ${rowsAdded}
                 },
             },
             view: {
-                onRender({ el, model }) {
+                onRender({ model }) {
                     const attr = model.getAttributes();
                     const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.rows) ? 'BackgroundRed' : '';
                     const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
-                    const rowsClass = Helper.isEmpty(attr.rows) || Number(attr.rows) <= 10 ? `Row${attr.rows}` : 'Row10';
+                    const rowsClass = Helper.getRowsClass(attr.rows);
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains('DDBControlLabel')) {
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
                             comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `RICH TEXT BOX ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                            compEl.innerHTML = `RICH TEXT BOX ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains('DDBControlControl')) {
+                        if (compEl.classList.contains('DDBControlControl')) {
                             comp.setClass(`DDBControlControl ${rowsClass}`);
-                            comp.view.el.innerHTML = `RICH TEXT BOX (${attr.rows} rows)`;
+                            compEl.textContent = `RICH TEXT BOX (${attr.rows ?? ''} rows)`;
                         }
                     });
                     return this;

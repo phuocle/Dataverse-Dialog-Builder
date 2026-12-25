@@ -107,8 +107,9 @@ export default (editor, options) => {
                 },
                 getSectionWidth() {
                     const model = this;
-                    const sections = model.parent().components().length - 1;
-                    if (sections === 1) return 100;
+                    const parent = model.parent();
+                    const sections = parent ? parent.components().length - 1 : 1;
+                    if (sections <= 1) return 100;
                     if (sections === 2) return 50;
                     return 33;
                 },
@@ -116,7 +117,7 @@ export default (editor, options) => {
                     const model = this;
                     const attr = model.getAttributes();
                     let formXml = '';
-                    model.components().map((comp) => {
+                    model.components().forEach((comp) => {
                         if (!comp.is('HiddenComponent')) {
                             formXml += comp.toFormXml();
                         }
@@ -124,7 +125,7 @@ export default (editor, options) => {
                     return `
 <column width='${this.getSectionWidth()}%'>
     <sections>
-        <section id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' name='${attr.logicalname}' labelwidth='${attr.labelwidth}' showlabel='${Helper.isEmpty(attr.label) ? 'false' : 'true'}' visible='${Helper.toTrueFalse(attr.visible)}' celllabelalignment='${attr.alignment}' celllabelposition='${attr.position}'>
+        <section id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' name='${Helper.escapeXml(Helper.toString(attr.logicalname))}' labelwidth='${Helper.toNumberWithDefault(attr.labelwidth, 115)}' showlabel='${Helper.isEmpty(attr.label) ? 'false' : 'true'}' visible='${Helper.toTrueFalse(attr.visible)}' celllabelalignment='${Helper.escapeXml(Helper.toStringWithDefault(attr.alignment, 'Left'))}' celllabelposition='${Helper.escapeXml(Helper.toStringWithDefault(attr.position, 'Left'))}'>
             <labels>
                 <label description='${Helper.escapeXml(Helper.UndefinedToEmpty(attr.label))}' languagecode='${Helper.getLanguageCode(editor)}' />
             </labels>
@@ -142,7 +143,9 @@ export default (editor, options) => {
                     const attr = model.getAttributes();
                     const visibleClass = attr.visible !== '1' ? ' Visibled' : '';
                     const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.labelwidth) ? 'BackgroundRed' : '';
-                    el.firstChild.innerHTML = `${attr.label ?? 'Section'}` + " " + Helper.ShowHideLogicalName(editor, attr.logicalname);
+                    if (el?.firstChild) {
+                        el.firstChild.innerHTML = `${Helper.escapeHtml(attr.label ?? 'Section')} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                    }
                     model.setClass(`DDBSection ${errorClass}${visibleClass}`);
                     return this;
                 },

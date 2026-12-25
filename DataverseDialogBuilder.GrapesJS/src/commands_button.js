@@ -6,122 +6,141 @@ import * as GUID from './guid';
 export default (editor, opts = {}) => {
     const commands = editor.Commands;
 
-    const command_tlb_find_event = (editor, opts) => {
-        return {
-            run(e, sender) {
-                const component = editor.getSelected();
-                const attr = component.getAttributes();
-                if (!Helper.isEmpty(attr?.eventid)) {
-                    e.getWrapper()
-                        .find(`.DDBEvent`)
-                        .map((comp) => {
-                            if (comp.getAttributes().uniqueid === attr.eventid) {
-                                e.select(comp);
-                                return;
-                            }
-                        });
+    const command_tlb_find_event = () => ({
+        run(e) {
+            const component = editor.getSelected();
+            if (!component) return;
+            const attr = component.getAttributes();
+            if (!Helper.isEmpty(attr?.eventid)) {
+                const match = e.getWrapper()?.find('.DDBEvent')?.find(
+                    (comp) => comp.getAttributes().uniqueid === attr.eventid
+                );
+                if (match) {
+                    e.select(match);
                 }
             }
-        }
-    }
-    commands.add(Const.ToolbarFindEvent, command_tlb_find_event(editor, opts));
+        },
+    });
+    commands.add(Const.ToolbarFindEvent, command_tlb_find_event());
 
-    const trait_button_select_library = (editor, opts) => {
-        return {
-            async run(editor, sender) {
-                const component = editor.getSelected();
+    const setTraitButtonText = (trait, text) => {
+        if (!trait?.el) return;
+        trait.el.textContent = text || '\u00A0';
+    };
+
+    const trait_button_select_library = () => ({
+        async run(ed) {
+            const component = ed.getSelected();
+            if (!component) return;
+            try {
+                const lookupOptions = {
+                    defaultEntityType: 'webresource',
+                    entityTypes: ['webresource'],
+                    allowMultiSelect: false,
+                    filters: [
+                        {
+                            filterXml: "<filter type='or'><condition attribute='webresourcetype' operator='eq' value='3' /></filter>",
+                            entityLogicalName: 'webresource',
+                        },
+                    ],
+                };
+                const result = await Crm.getXrm().Utility.lookupObjects(lookupOptions);
+                if (Array.isArray(result) && result.length > 0) {
+                    const name = result[0]?.name ?? '';
+                    component.getTrait('lib')?.setValue(name);
+                    setTraitButtonText(component.getTrait('button_lib'), name);
+                }
+            } catch {
+                // Only populate fallback when running standalone without Xrm
+                let hasXrm = false;
                 try {
-                    var lookupOptions =
-                    {
-                        defaultEntityType: 'webresource',
-                        entityTypes: ['webresource'],
-                        allowMultiSelect: false,
-                        filters: [{filterXml: "<filter type='or'><condition attribute='webresourcetype' operator='eq' value='3' /></filter>", entityLogicalName: "webresource"}]
-                    };
-                    var result = await Crm.getXrm().Utility.lookupObjects(lookupOptions);
-                    if (result.length > 0) {
-                        component.getTrait(`lib`).setValue(result[0]?.name ?? '');
-                        component.getTrait(`button_lib`).el.innerHTML = result[0]?.name ?? '';
-                    }
-                }
-                catch {
-                    component.getTrait(`lib`).setValue("pl_/js/dialog.js");
-                    component.getTrait(`button_lib`).el.innerHTML = 'pl_/js/dialog.js';
+                    Crm.getXrm();
+                    hasXrm = true;
+                } catch { /* standalone */ }
+                if (!hasXrm) {
+                    component.getTrait('lib')?.setValue('pl_/js/dialog.js');
+                    setTraitButtonText(component.getTrait('button_lib'), 'pl_/js/dialog.js');
                 }
             }
-        }
-    }
-    commands.add('trait_button_select_library', trait_button_select_library(editor, opts));
+        },
+    });
+    commands.add('trait_button_select_library', trait_button_select_library());
 
-    const trait_button_select_entity = (editor, opts, entityname) => {
-        return {
-            async run(editor, sender) {
-                const component = editor.getSelected();
+    const trait_button_select_entity = (entityname) => ({
+        async run(ed) {
+            const component = ed.getSelected();
+            if (!component) return;
+            try {
+                const lookupOptions = {
+                    defaultEntityType: 'entity',
+                    entityTypes: ['entity'],
+                    allowMultiSelect: false,
+                };
+                const result = await Crm.getXrm().Utility.lookupObjects(lookupOptions);
+                if (Array.isArray(result) && result.length > 0) {
+                    const name = result[0]?.name?.toLowerCase() ?? '';
+                    component.getTrait(entityname)?.setValue(name);
+                    setTraitButtonText(component.getTrait(`button_${entityname}`), name);
+                }
+            } catch {
+                let hasXrm = false;
                 try {
-                    var lookupOptions =
-                    {
-                        defaultEntityType: 'entity',
-                        entityTypes: ['entity'],
-                        allowMultiSelect: false,
-                    };
-                    var result = await Crm.getXrm().Utility.lookupObjects(lookupOptions);
-                    component.getTrait(entityname).setValue(result[0]?.name?.toLowerCase() ?? null);
-                    component.getTrait(`button_${entityname}`).el.innerHTML = result[0]?.name?.toLowerCase() ?? `&nbsp;`;
-                }
-                catch {
-                    component.getTrait(entityname).setValue('account');
-                    component.getTrait(`button_${entityname}`).el.innerHTML = 'account';
+                    Crm.getXrm();
+                    hasXrm = true;
+                } catch { /* standalone */ }
+                if (!hasXrm) {
+                    component.getTrait(entityname)?.setValue('account');
+                    setTraitButtonText(component.getTrait(`button_${entityname}`), 'account');
                 }
             }
-        }
-    }
-    commands.add('trait_button_select_entity', trait_button_select_entity(editor, opts, 'entitylogicalname'));
-    commands.add('trait_button_select_entity_01', trait_button_select_entity(editor, opts, 'entitylogicalname01'));
-    commands.add('trait_button_select_entity_02', trait_button_select_entity(editor, opts, 'entitylogicalname02'));
-    commands.add('trait_button_select_entity_03', trait_button_select_entity(editor, opts, 'entitylogicalname03'));
-    commands.add('trait_button_select_entity_04', trait_button_select_entity(editor, opts, 'entitylogicalname04'));
-    commands.add('trait_button_select_entity_05', trait_button_select_entity(editor, opts, 'entitylogicalname05'));
+        },
+    });
+    ['entitylogicalname', 'entitylogicalname01', 'entitylogicalname02', 'entitylogicalname03', 'entitylogicalname04', 'entitylogicalname05'].forEach((name, idx) => {
+        const cmdId = idx === 0 ? 'trait_button_select_entity' : `trait_button_select_entity_0${idx}`;
+        commands.add(cmdId, trait_button_select_entity(name));
+    });
 
-
-    const trait_button_select_view = (editor, opts, entityname, viewid) => {
-        return {
-            async run(editor, sender) {
-                const component = editor.getSelected();
-                const trait_entityname = component.getTrait(entityname);
+    const trait_button_select_view = (entityname, viewid) => ({
+        async run(ed) {
+            const component = ed.getSelected();
+            if (!component) return;
+            const trait_entityname = component.getTrait(entityname);
+            if (!trait_entityname) return;
+            try {
+                const output = await Crm.GetObjectTypeCode(trait_entityname.getValue());
+                const lookupOptions = {
+                    defaultEntityType: 'savedquery',
+                    entityTypes: ['savedquery'],
+                    allowMultiSelect: viewid === 'viewids' || viewid === 'viewid01',
+                    filters: [
+                        {
+                            filterXml: `<filter type='or'><condition attribute='returnedtypecode' operator='eq' value='${output.object_type_code}' /></filter>`,
+                            entityLogicalName: 'savedquery',
+                        },
+                    ],
+                };
+                const result = await Crm.getXrm().Utility.lookupObjects(lookupOptions);
+                if (Array.isArray(result) && result.length > 0) {
+                    const viewids = result.map((r) => r?.id?.toUpperCase()).filter(Boolean).join(',');
+                    const viewnames = result.map((r) => r?.name).filter(Boolean).join(',');
+                    component.getTrait(viewid)?.setValue(viewids);
+                    setTraitButtonText(component.getTrait(`button_${viewid}`), viewnames);
+                }
+            } catch {
+                let hasXrm = false;
                 try {
-                    const output = await Crm.GetObjectTypeCode(trait_entityname.getValue());
-                    var lookupOptions =
-                    {
-                        defaultEntityType: 'savedquery',
-                        entityTypes: ['savedquery'],
-                        allowMultiSelect: (viewid === `viewids` || viewid === `viewid01`) ? true : false,
-                        filters: [{filterXml: `<filter type='or'><condition attribute='returnedtypecode' operator='eq' value='${output.object_type_code}' /></filter>`, entityLogicalName: "savedquery"}]
-                    };
-                    var result = await Crm.getXrm().Utility.lookupObjects(lookupOptions);
-                    let viewids = '';
-                    let viewnames = '';
-                    if (result.length > 0) {
-                        for (let i = 0; i < result.length; i++) {
-                            viewids += `${result[i]?.id?.toUpperCase()},`;
-                            viewnames += `${result[i]?.name},`;
-                        }
-                        viewids = viewids.substring(0, viewids.length - 1);
-                        viewnames = viewnames.substring(0, viewnames.length - 1);
-                    }
-                    component.getTrait(viewid).setValue(viewids);
-                    component.getTrait(`button_${viewid}`).el.innerHTML = viewnames.length > 0 ? viewnames : `&nbsp;`;
-                }
-                catch {
-                    component.getTrait(viewid).setValue(GUID.EMPTY);
-                    component.getTrait(`button_${viewid}`).el.innerHTML = `Account Lookup View`;
+                    Crm.getXrm();
+                    hasXrm = true;
+                } catch { /* standalone */ }
+                if (!hasXrm) {
+                    component.getTrait(viewid)?.setValue(GUID.EMPTY);
+                    setTraitButtonText(component.getTrait(`button_${viewid}`), 'Account Lookup View');
                 }
             }
-        }
+        },
+    });
+    commands.add('trait_button_select_viewids', trait_button_select_view('entitylogicalname', 'viewids'));
+    for (let i = 1; i <= 5; i++) {
+        commands.add(`trait_button_select_viewid_0${i}`, trait_button_select_view(`entitylogicalname0${i}`, `viewid0${i}`));
     }
-    commands.add('trait_button_select_viewids', trait_button_select_view(editor, opts, 'entitylogicalname', 'viewids'));
-    commands.add('trait_button_select_viewid_01', trait_button_select_view(editor, opts, 'entitylogicalname01', 'viewid01'));
-    commands.add('trait_button_select_viewid_02', trait_button_select_view(editor, opts, 'entitylogicalname02', 'viewid02'));
-    commands.add('trait_button_select_viewid_03', trait_button_select_view(editor, opts, 'entitylogicalname03', 'viewid03'));
-    commands.add('trait_button_select_viewid_04', trait_button_select_view(editor, opts, 'entitylogicalname04', 'viewid04'));
-    commands.add('trait_button_select_viewid_05', trait_button_select_view(editor, opts, 'entitylogicalname05', 'viewid05'));
-  }
+};

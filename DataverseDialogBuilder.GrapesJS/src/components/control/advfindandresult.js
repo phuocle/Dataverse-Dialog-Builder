@@ -125,17 +125,19 @@ ${rowsAdded}
             view: {
                 onRender({ el, model }) {
                     const attr = model.getAttributes();
-                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.para_fetchxml) || Helper.isEmpty(attr.para_entitylogicalname)  ? 'BackgroundRed' : '';
+                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.para_fetchxml) || Helper.isEmpty(attr.para_entitylogicalname) || Helper.isEmpty(attr.rows) ? 'BackgroundRed' : '';
                     const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
-                    const rowsClass = Helper.isEmpty(attr.rows) || Number(attr.rows) <= 10 ? `Row${attr.rows}` : 'Row10';
+                    const rowsClass = Helper.getRowsClass(attr.rows);
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains('DDBControlLabel')) {
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
                             comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `ADVANCED FIND AND RESULT ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                            compEl.innerHTML = `ADVANCED FIND AND RESULT ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains('DDBControlControl')) {
+                        if (compEl.classList.contains('DDBControlControl')) {
                             comp.setClass(`DDBControlControl ${rowsClass}`);
-                            comp.view.el.innerHTML = `ADVANCED FIND AND RESULT`;
+                            compEl.textContent = 'ADVANCED FIND AND RESULT';
                         }
                     });
                     return this;

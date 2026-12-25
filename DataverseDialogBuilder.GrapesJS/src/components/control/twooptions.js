@@ -136,6 +136,7 @@ export default (editor, options) => {
                     model.listenTo(model, 'change:attributes:logicalname', model.changedTwoOptions);
                     model.listenTo(model, 'change:attributes:label', model.changedTwoOptions);
                     model.listenTo(model, 'change:attributes:twooptionstype', model.changedTwoOptions);
+                    model.listenTo(model, 'change:attributes:default', model.changedTwoOptions);
                     model.listenTo(model, 'change:attributes:required', model.changedTwoOptions);
                     model.listenTo(model, 'change:attributes:disabled', model.changedTwoOptions);
                     model.listenTo(model, 'change:attributes:visible', model.changedTwoOptions);
@@ -145,17 +146,24 @@ export default (editor, options) => {
                 },
                 async changedOptionSetLocalValue() {
                     const model = this;
-                    const options = await Crm.GetLocalTwoOptionSetValue(model.getTrait('entitylogicalname01')?.getValue(), model.getTrait('optionsetname')?.getValue());
-                    model.getTrait('default').set('options', options);
+                    const options = await Crm.GetLocalTwoOptionSetValue(
+                        model.getTrait('entitylogicalname01')?.getValue(),
+                        model.getTrait('optionsetname')?.getValue()
+                    );
+                    model.getTrait('default')?.set('options', options);
+                    model?.view?.render();
                 },
-                async changedTwoOptions() {
+                changedTwoOptions() {
                     this?.view?.render();
                 },
                 async changedOptionSetLocalEntity() {
                     const model = this;
-                    const options = await Crm.GetLocalTwoOptionSet(model.getTrait('entitylogicalname01').getValue());
-                    model.getTrait('optionsetname').set('options', options);
-                    model.getTrait('button_entitylogicalname01').attributes.text = model.getAttributes().entitylogicalname01;
+                    const entityVal = model.getTrait('entitylogicalname01')?.getValue();
+                    const options = await Crm.GetLocalTwoOptionSet(entityVal);
+                    model.getTrait('optionsetname')?.set('options', options);
+                    const btnTrait = model.getTrait('button_entitylogicalname01');
+                    if (btnTrait?.attributes) btnTrait.attributes.text = model.getAttributes().entitylogicalname01;
+                    model?.view?.render();
                 },
                 getClassId() {
                     const model = this;
@@ -168,15 +176,15 @@ export default (editor, options) => {
                 toFormXml() {
                     const model = this;
                     const attr = model.getAttributes();
-                    const nameText = Helper.isTrue(attr.dynamic) ? `<OptionSetId>${GUID.EMPTY}</OptionSetId>` : `<OptionSetName>${attr.optionsetname}</OptionSetName>`;
-                    const defaultValueText = !Helper.isEmpty(attr.default) ? `<DefaultValue>${attr.default}</DefaultValue>` : '';
+                    const nameText = `<OptionSetName>${Helper.escapeXml(Helper.toString(attr.optionsetname))}</OptionSetName>`;
+                    const defaultValueText = !Helper.isEmpty(attr.default) ? `<DefaultValue>${Helper.escapeXml(Helper.toString(attr.default))}</DefaultValue>` : '';
                     return `
 <row>
     <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}'>
         <labels>
             <label description='${Helper.escapeXml(Helper.UndefinedToEmpty(attr.label))}' languagecode='${Helper.getLanguageCode(editor)}' />
         </labels>
-        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${attr.logicalname}' classid='${model.getClassId()}' isrequired='${Helper.toTrueFalse(attr.required)}' disabled='${Helper.toTrueFalse(attr.disabled)}' isunbound='true'>
+        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${Helper.escapeXml(Helper.toString(attr.logicalname))}' classid='${model.getClassId()}' isrequired='${Helper.toTrueFalse(attr.required)}' disabled='${Helper.toTrueFalse(attr.disabled)}' isunbound='true'>
             <parameters>
                 ${nameText}
                 ${defaultValueText}
@@ -188,19 +196,21 @@ export default (editor, options) => {
                 },
             },
             view: {
-                onRender({ el, model }) {
+                onRender({ model }) {
                     const attr = model.getAttributes();
-                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || (attr.dynamic === '0' && Helper.isEmpty(attr.default)) || (attr.dynamic === '0' && Helper.isEmpty(attr.optionsetname?.toLowerCase())) ? `BackgroundRed` : '';
-                    const visibleClass = attr.visible !== `1` ? `Visibled` : '';
-                    const requiredText = attr.required === `1` ? Const.Required : '';
-                    const disabledIcon = attr.disabled === `1` ? Const.IconLock : '';
+                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.default) || Helper.isEmpty(attr.optionsetname?.toLowerCase()) ? 'BackgroundRed' : '';
+                    const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
+                    const requiredText = attr.required === '1' ? Const.Required : '';
+                    const disabledIcon = attr.disabled === '1' ? Const.IconLock : '';
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains(`DDBControlLabel`)) {
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
                             comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `${disabledIcon} ${attr.label ?? ''} ${requiredText} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                            compEl.innerHTML = `${disabledIcon} ${Helper.escapeHtml(attr.label ?? '')} ${requiredText} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains(`DDBControlControl`)) {
-                            comp.view.el.innerHTML = `${attr.twooptionstype?.toUpperCase() ?? '???'}`;
+                        if (compEl.classList.contains('DDBControlControl')) {
+                            compEl.textContent = `${attr.twooptionstype?.toUpperCase() ?? '???'}`;
                         }
                     });
                     return this;

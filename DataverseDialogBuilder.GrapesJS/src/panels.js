@@ -1,6 +1,6 @@
 export default (editor, opts = {}) => {
     const panels = editor.Panels;
-    editor.Panels.addPanel({ id: 'options_left', visible: true });
+    panels.addPanel({ id: 'options_left', visible: true });
     panels.addButton('options_left', {
         id: 'button_new', className: 'fa fa-file-o', attributes: { title: 'New' }, active: false, command: 'command_new'
     });
@@ -8,7 +8,7 @@ export default (editor, opts = {}) => {
         id: 'button_open', className: 'fa fa-folder-open-o', attributes: { title: 'Open' }, active: false, command: 'command_open'
     });
     panels.addButton('options_left', {
-        id: 'button_demo', className: 'fa fa-id-card-o ', attributes: { title: 'Demo' }, active: false, command: 'command_demo'
+        id: 'button_demo', className: 'fa fa-id-card-o', attributes: { title: 'Demo' }, active: false, command: 'command_demo'
     });
     panels.addButton('options', {
         id: 'button_save_publish', className: 'fa fa-floppy-o', attributes: { title: 'Save & Publish' }, active: false, command: 'command_save_publish'
@@ -35,4 +35,4 @@ export default (editor, opts = {}) => {
     panels.removeButton('options', 'fullscreen');
     panels.removeButton('options', 'preview');
     panels.removeButton('options', 'export-template');
-  }
+};

@@ -1,12 +1,13 @@
 import * as Const from './const';
+import Helper from './helper';
 
 export default (editor, opts = {}) => {
     const traits = editor.Traits;
     traits.addType('text-readonly', {
-        createLabel({ label, trait, model }) {
-            const { tooltip } = trait.model.attributes;
+        createLabel({ label, trait }) {
+            const tooltip = Helper.escapeXml(trait?.model?.attributes?.tooltip ?? '');
             const ppfx = editor.getConfig().pStylePrefix || '';
-            return `<div class="${ppfx}label" title="${tooltip ?? ''}">${label} ${Const.IconLock}</div>`;
+            return `<div class="${ppfx}label" title="${tooltip}">${label} ${Const.IconLock}</div>`;
         },
         getInputEl() {
             if (!this.inputEl) {
@@ -17,8 +18,8 @@ export default (editor, opts = {}) => {
                 input.type = 'text';
                 input.placeholder = `${plh}`;
                 input.readOnly = true;
-                input.style.backgroundColor = 'gray;';
-                input.style.color = 'black;';
+                input.style.backgroundColor = 'gray';
+                input.style.color = 'black';
                 if (value !== undefined) {
                     model.set({ value }, { silent: true });
                     input.value = value;
@@ -30,9 +31,9 @@ export default (editor, opts = {}) => {
     });
     traits.addType('text-area', {
         createLabel({ label, trait }) {
-            const { tooltip } = trait.model.attributes;
+            const tooltip = Helper.escapeXml(trait?.model?.attributes?.tooltip ?? '');
             const ppfx = editor.getConfig().pStylePrefix || '';
-            return `<div class="${ppfx}label" title="${tooltip ?? ''}">${label}</div>`;
+            return `<div class="${ppfx}label" title="${tooltip}">${label}</div>`;
         },
         getInputEl() {
             if (!this.inputEl) {
@@ -50,4 +51,4 @@ export default (editor, opts = {}) => {
             return this.inputEl;
         }
     });
-}
+};

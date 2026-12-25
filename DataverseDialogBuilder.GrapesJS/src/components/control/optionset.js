@@ -115,33 +115,37 @@ export default (editor, options) => {
                             uniqueid: uuidv4().toUpperCase(),
                         });
                     }
-                    model.listenTo(model, 'change:attributes:logicalname', model.changedOptionSet);
-                    model.listenTo(model, 'change:attributes:label', model.changedOptionSet);
+                    model.listenTo(model, 'change:attributes:logicalname', model.renderOptionSet);
+                    model.listenTo(model, 'change:attributes:label', model.renderOptionSet);
+                    model.listenTo(model, 'change:attributes:required', model.renderOptionSet);
+                    model.listenTo(model, 'change:attributes:disabled', model.renderOptionSet);
+                    model.listenTo(model, 'change:attributes:visible', model.renderOptionSet);
                     model.listenTo(model, 'change:attributes:optionsettype', model.changedOptionSet);
-                    model.listenTo(model, 'change:attributes:required', model.changedOptionSet);
-                    model.listenTo(model, 'change:attributes:disabled', model.changedOptionSet);
                     model.listenTo(model, 'change:attributes:dynamic', model.changedOptionSet);
-                    model.listenTo(model, 'change:attributes:visible', model.changedOptionSet);
                     model.listenTo(model, 'change:attributes:logicaltype', model.changedOptionSetLogicalType);
                     model.listenTo(model, 'change:attributes:optionsetname', model.changedOptionSetValue);
                     model.listenTo(model, 'change:attributes:entitylogicalname01', model.changedOptionSetLocalEntity);
                     await model.changedOptionSet();
                 },
+                renderOptionSet() {
+                    this?.view?.render();
+                },
                 async changedOptionSet() {
                     const model = this;
-                    let attr = model.getAttributes();
+                    const attr = model.getAttributes();
                     if (attr.dynamic === '1') {
                         model.removeTrait('logicaltype');
+                        model.removeTrait('entitylogicalname01');
+                        model.removeTrait('button_entitylogicalname01');
                         model.removeTrait('optionsetname');
                         model.removeTrait('default');
-                    }
-                    else if (attr.dynamic === '0') {
+                    } else if (attr.dynamic === '0') {
                         model.addTrait({
                             type: 'select',
                             name: 'logicaltype',
                             label: 'Logical Type (*)',
-                            options: [{ id: 0, name: 'Global' }, {id:1, name: 'Local'}]
-                        }, {at: 7 });
+                            options: [{ id: 0, name: 'Global' }, { id: 1, name: 'Local' }]
+                        }, { at: 7 });
                         model.addTrait({
                             type: 'select',
                             name: 'optionsetname',
@@ -153,25 +157,23 @@ export default (editor, options) => {
                                 name: 'default',
                                 label: 'Default Value',
                             }, { at: 9 });
-                        }
-                        else
+                        } else {
                             model.removeTrait('default');
+                        }
                         await model.changedOptionSetLogicalType();
                     }
                     model?.view?.render();
                 },
                 async changedOptionSetLogicalType() {
                     const model = this;
-                    if (!Helper.isEmpty(model.getTrait('logicaltype').getValue()))
-                    {
-                        if (Number(model.getTrait('logicaltype').getValue()) === 0) {
+                    const logicalTypeVal = model.getTrait('logicaltype')?.getValue();
+                    if (!Helper.isEmpty(logicalTypeVal)) {
+                        if (Number(logicalTypeVal) === 0) {
                             model.removeTrait('entitylogicalname01');
                             model.removeTrait('button_entitylogicalname01');
                             const options = await Crm.GetGlobalOptionSet();
-                            model.getTrait('optionsetname').set('options', options);
-                        }
-                        else if (Number(model.getTrait('logicaltype').getValue()) === 1)
-                        {
+                            model.getTrait('optionsetname')?.set('options', options);
+                        } else if (Number(logicalTypeVal) === 1) {
                             model.addTrait({
                                 type: 'text-readonly',
                                 name: 'entitylogicalname01',
@@ -189,7 +191,8 @@ export default (editor, options) => {
                             }, { at: 9 });
                             const attr = model.getAttributes();
                             if (!Helper.isEmpty(attr.entitylogicalname01)) {
-                                model.getTrait('button_entitylogicalname01').attributes.text = attr.entitylogicalname01;
+                                const btnTrait = model.getTrait('button_entitylogicalname01');
+                                if (btnTrait?.attributes) btnTrait.attributes.text = attr.entitylogicalname01;
                                 await this.changedOptionSetLocalEntity();
                             }
                         }
@@ -199,18 +202,18 @@ export default (editor, options) => {
                 async changedOptionSetLocalEntity() {
                     const model = this;
                     const options = await Crm.GetLocalOptionSet(model.getTrait('entitylogicalname01')?.getValue());
-                    model.getTrait('optionsetname').set('options', options);
+                    model.getTrait('optionsetname')?.set('options', options);
                 },
                 async changedOptionSetValue() {
                     const model = this;
-                    if (model.getTrait('optionsettype').getValue() === 'OptionSet') {
-                        if (Number(model.getTrait('logicaltype').getValue()) === 0) {
+                    if (model.getTrait('optionsettype')?.getValue() === 'OptionSet') {
+                        const logicalTypeVal = model.getTrait('logicaltype')?.getValue();
+                        if (Number(logicalTypeVal) === 0) {
                             const options = await Crm.GetGlobalOptionSetValue(model.getTrait('optionsetname')?.getValue());
-                            model.getTrait('default').set('options', options);
-                        }
-                        else {
+                            model.getTrait('default')?.set('options', options);
+                        } else {
                             const options = await Crm.GetLocalOptionSetValue(model.getTrait('entitylogicalname01')?.getValue(), model.getTrait('optionsetname')?.getValue());
-                            model.getTrait('default').set('options', options);
+                            model.getTrait('default')?.set('options', options);
                         }
                         model?.view?.render();
                     }
@@ -224,15 +227,19 @@ export default (editor, options) => {
                 toFormXml() {
                     const model = this;
                     const attr = model.getAttributes();
-                    const nameText = Helper.isTrue(attr.dynamic) ?  `<OptionSetId>${GUID.EMPTY}</OptionSetId>` : `<OptionSetName>${attr.optionsetname}</OptionSetName>`;
-                    const defaultValueText = !Helper.isEmpty(attr.default) && attr.default !== '-1' && Number(attr.default) !== -1 ? `<DefaultValue>${attr.default}</DefaultValue>` : '';
+                    const nameText = Helper.isTrue(attr.dynamic)
+                        ? `<OptionSetId>${GUID.EMPTY}</OptionSetId>`
+                        : `<OptionSetName>${Helper.escapeXml(Helper.toString(attr.optionsetname))}</OptionSetName>`;
+                    const defaultValueText = !Helper.isEmpty(attr.default) && attr.default !== '-1' && Number(attr.default) !== -1
+                        ? `<DefaultValue>${Helper.escapeXml(Helper.toString(attr.default))}</DefaultValue>`
+                        : '';
                     return `
 <row>
     <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}'>
         <labels>
             <label description='${Helper.escapeXml(Helper.UndefinedToEmpty(attr.label))}' languagecode='${Helper.getLanguageCode(editor)}' />
         </labels>
-        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${attr.logicalname}' classid='${model.getClassId()}' isrequired='${Helper.toTrueFalse(attr.required)}' disabled='${Helper.toTrueFalse(attr.disabled)}' isunbound='true'>
+        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${Helper.escapeXml(Helper.toString(attr.logicalname))}' classid='${model.getClassId()}' isrequired='${Helper.toTrueFalse(attr.required)}' disabled='${Helper.toTrueFalse(attr.disabled)}' isunbound='true'>
             <parameters>
                 ${nameText}
                 ${defaultValueText}
@@ -244,20 +251,22 @@ export default (editor, options) => {
                 },
             },
             view: {
-                onRender({ el, model }) {
+                onRender({ model }) {
                     const attr = model.getAttributes();
-                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || (attr.dynamic === '0' && Helper.isEmpty(attr.optionsetname?.toLowerCase())) ? `BackgroundRed` : '';
-                    const visibleClass = attr.visible !== `1` ? `Visibled` : '';
-                    const requiredText = attr.required === `1` ? Const.Required : '';
-                    const disabledIcon = attr.disabled === `1` ? Const.IconLock : '';
+                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || (attr.dynamic === '0' && Helper.isEmpty(attr.optionsetname?.toLowerCase())) ? 'BackgroundRed' : '';
+                    const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
+                    const requiredText = attr.required === '1' ? Const.Required : '';
+                    const disabledIcon = attr.disabled === '1' ? Const.IconLock : '';
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains(`DDBControlLabel`)) {
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
                             comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `${disabledIcon} ${attr.label ?? ''} ${requiredText} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                            compEl.innerHTML = `${disabledIcon} ${Helper.escapeHtml(attr.label ?? '')} ${requiredText} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains(`DDBControlControl`)) {
-                            const dynamicText = attr.dynamic === `1` ? `DYNAMIC` : '';
-                            comp.view.el.innerHTML = `${attr.optionsettype?.toUpperCase() ?? '???'} ${dynamicText}</span>`;
+                        if (compEl.classList.contains('DDBControlControl')) {
+                            const dynamicText = attr.dynamic === '1' ? 'DYNAMIC' : '';
+                            compEl.textContent = `${attr.optionsettype?.toUpperCase() ?? '???'} ${dynamicText}`.trim();
                         }
                     });
                     return this;

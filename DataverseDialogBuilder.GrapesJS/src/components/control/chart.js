@@ -3,6 +3,7 @@ import Helper from '../../helper';
 import * as Const from '../../const';
 import * as GUID from '../../guid';
 import * as Crm from '../../crm';
+import { buildRowsAdded, getViewIdsXml, getViewIdXml, resolveViewNames, setTraitText } from './baseControl';
 
 export default (editor, options) => {
     return {
@@ -139,33 +140,26 @@ export default (editor, options) => {
                             uniqueid: uuidv4().toUpperCase(),
                         });
                     }
-                    model.listenTo(model, 'change:attributes:logicalname', model.changedChart);
+                    model.listenTo(model, 'change:attributes:logicalname', model.renderChart);
+                    model.listenTo(model, 'change:attributes:label', model.renderChart);
+                    model.listenTo(model, 'change:attributes:visualizationid', model.renderChart);
+                    model.listenTo(model, 'change:attributes:rows', model.renderChart);
+                    model.listenTo(model, 'change:attributes:visible', model.renderChart);
                     model.listenTo(model, 'change:attributes:entitylogicalname', model.changedChart);
                     model.listenTo(model, 'change:attributes:viewids', model.changedChart);
-                    model.listenTo(model, 'change:attributes:visualizationid', model.changedChart);
-                    model.listenTo(model, 'change:attributes:rows', model.changedChart);
-                    model.listenTo(model, 'change:attributes:visible', model.changedChart);
-                    model.listenTo(model, 'change:attributes:entitylogicalname', model.changedChartEntityLogicalName);
-                    model.listenTo(model, 'change:attributes:label', model.changedChartEntityLogicalName);
                     model.changedChart();
+                },
+                renderChart() {
+                    this?.view?.render();
                 },
                 async changedChart() {
                     const model = this;
                     const attr = model.getAttributes();
                     if (!Helper.isEmpty(attr.entitylogicalname)) {
-                        model.getTrait('button_entitylogicalname').attributes.text = attr.entitylogicalname;
+                        setTraitText(model, 'button_entitylogicalname', attr.entitylogicalname);
                         if (!Helper.isEmpty(attr.viewids)) {
-                            const viewids = attr.viewids.split(',');
-                            if (viewids.length === 1)
-                                model.getTrait('button_viewids').attributes.text = attr.viewids;
-                            else {
-                                let viewnames = '';
-                                for (let i = 0; i < viewids.length; i++) {
-                                    viewnames += `${await Crm.GetViewName(attr.entitylogicalname, viewids[i])};`;
-                                }
-                                viewnames = viewnames.substring(0, viewnames.length - 1);
-                                model.getTrait('button_viewids').attributes.text = viewnames;
-                            }
+                            const viewnames = await resolveViewNames(attr.entitylogicalname, attr.viewids);
+                            if (viewnames) setTraitText(model, 'button_viewids', viewnames);
                         }
                         await model.changedChartEntityLogicalName();
                     }
@@ -175,48 +169,36 @@ export default (editor, options) => {
                     const model = this;
                     const attr = model.getAttributes();
                     if (!Helper.isEmpty(attr.entitylogicalname)) {
-                        const options = await Crm.GetCharts(model.getTrait('entitylogicalname').getValue());
-                        model.getTrait('visualizationid').set('options', options);
+                        const options = await Crm.GetCharts(model.getTrait('entitylogicalname')?.getValue() ?? attr.entitylogicalname);
+                        model.getTrait('visualizationid')?.set('options', options);
                     }
                 },
                 getViewIds(model) {
-                    const attr = model.getAttributes();
-                    const arr = attr.viewids?.split(',');
-                    if (arr.length > 1) {
-                        return `<ViewIds>${attr.viewids}</ViewIds>`;
-                    }
-                    return '';
+                    return getViewIdsXml(model.getAttributes().viewids);
                 },
                 getViewId(model) {
-                    const attr = model.getAttributes();
-                    const arr = attr.viewids?.split(',');
-                    return `<ViewId>${arr[0]}</ViewId>`;
+                    return getViewIdXml(model.getAttributes().viewids);
                 },
                 toFormXml() {
                     const model = this;
                     const attr = model.getAttributes();
-                    let rowsAdded = '';
-                    if (Number(attr.rows) > 1) {
-                        for (let i = 1; i < Number(attr.rows); i += 1) {
-                            rowsAdded += `<row />`;
-                        }
-                    }
+                    const rowsAdded = buildRowsAdded(attr.rows);
                     return `
 <row>
-    <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}' rowspan='${attr.rows}'>
+    <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}' rowspan='${Helper.toNumberWithDefault(attr.rows, 1)}'>
         <labels>
             <label description='${Helper.escapeXml(Helper.UndefinedToEmpty(attr.label))}' languagecode='${Helper.getLanguageCode(editor)}' />
         </labels>
-        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${attr.logicalname}' classid='${GUID.SUBGRID_CHART}' isunbound='true'>
+        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${Helper.escapeXml(Helper.toString(attr.logicalname))}' classid='${GUID.SUBGRID_CHART}' isunbound='true'>
             <parameters>
                 <AutoExpand>Fixed</AutoExpand>
                 <ChartGridMode>Chart</ChartGridMode>
                 <IsUserView>false</IsUserView>
                 <IsUserChart>false</IsUserChart>
-                <TargetEntityType>${attr.entitylogicalname}</TargetEntityType>
+                <TargetEntityType>${Helper.escapeXml(Helper.toString(attr.entitylogicalname))}</TargetEntityType>
                 ${this.getViewId(model)}
                 ${this.getViewIds(model)}
-                <VisualizationId>${attr.visualizationid}</VisualizationId>
+                <VisualizationId>${Helper.escapeXml(Helper.toString(attr.visualizationid))}</VisualizationId>
                 <EnableChartPicker>${Helper.toTrueFalse(attr.chartpicker)}</EnableChartPicker>
                 <EnableViewPicker>${Helper.toTrueFalse(attr.viewpicker)}</EnableViewPicker>
             </parameters>
@@ -228,22 +210,21 @@ ${rowsAdded}
                 },
             },
             view: {
-                onRender({ el, model }) {
+                onRender({ model }) {
                     const attr = model.getAttributes();
                     const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.entitylogicalname?.toLowerCase()) || Helper.isEmpty(attr.viewids) || Helper.isEmpty(attr.visualizationid) || Helper.isEmpty(attr.rows) ? 'BackgroundRed' : '';
-                    const visibleClass = attr.visible !== `1` ? `Visibled` : '';
+                    const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
+                    const rowsClass = Helper.getRowsClass(attr.rows);
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains('DDBControlLabel')) {
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
                             comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `${attr.label ?? ''} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                            compEl.innerHTML = `${Helper.escapeHtml(attr.label ?? '')} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains('DDBControlControl')) {
-                            if (Number(attr.rows) > 10) {
-                                comp.setClass(`DDBControlControl Row10`);
-                            } else {
-                                comp.setClass(`DDBControlControl Row${attr.rows}`);
-                            }
-                            comp.view.el.innerHTML = `CHART ${attr.entitylogicalname ?? ''} (${attr.rows} rows)`;
+                        if (compEl.classList.contains('DDBControlControl')) {
+                            comp.setClass(`DDBControlControl ${rowsClass}`);
+                            compEl.textContent = `CHART ${attr.entitylogicalname ?? ''} (${attr.rows ?? ''} rows)`;
                         }
                     });
                     return this;

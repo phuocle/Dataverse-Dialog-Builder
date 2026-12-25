@@ -134,6 +134,7 @@ export default (editor, options) => {
                     }
                     model.listenTo(model, 'change:attributes:logicalname', model.changedIframe);
                     model.listenTo(model, 'change:attributes:label', model.changedIframe);
+                    model.listenTo(model, 'change:attributes:url', model.changedIframe);
                     model.listenTo(model, 'change:attributes:visible', model.changedIframe);
                     model.listenTo(model, 'change:attributes:rows', model.changedIframe);
                 },
@@ -151,13 +152,13 @@ export default (editor, options) => {
                     }
                     return `
 <row>
-    <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}' rowspan='${attr.rows}'>
+    <cell id='{${Helper.toGuidWithDefaultNewGuid(attr.id)}}' visible='${Helper.toTrueFalse(attr.visible)}' rowspan='${Helper.toNumberWithDefault(attr.rows, 1)}'>
         <labels>
             <label description='${Helper.escapeXml(Helper.UndefinedToEmpty(attr.label))}' languagecode='${Helper.getLanguageCode(editor)}' />
         </labels>
-        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${attr.logicalname}' classid='${GUID.IFRAME}' isunbound='true'>
+        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${Helper.escapeXml(Helper.toString(attr.logicalname))}' classid='${GUID.IFRAME}' isunbound='true'>
             <parameters>
-                <Url>${attr.url}</Url>
+                <Url>${Helper.escapeXml(Helper.toString(attr.url))}</Url>
                 <PassParameters>${Helper.toTrueFalse(attr.parameters)}</PassParameters>
                 <Security>${Helper.toTrueFalse(attr.security)}</Security>
                 <Scrolling>${Helper.toTrueFalse(attr.scrolling)}</Scrolling>
@@ -172,20 +173,21 @@ ${rowsAdded}
                 },
             },
             view: {
-                onRender({ el, model }) {
+                onRender({ model }) {
                     const attr = model.getAttributes();
                     const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.rows) || Helper.isEmpty(attr.url) ? 'BackgroundRed' : '';
-                    const rowsClass = Helper.isEmpty(attr.rows) || Number(attr.rows) <= 10 ? `Row${attr.rows}` : 'Row10';
-                    const requiredText = attr.required === '1' ? Const.Required : '';
+                    const rowsClass = Helper.getRowsClass(attr.rows);
                     const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains('DDBControlLabel')) {
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
                             comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `${attr.label ?? ''} ${requiredText} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                            compEl.innerHTML = `${Helper.escapeHtml(attr.label ?? '')} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains('DDBControlControl')) {
+                        if (compEl.classList.contains('DDBControlControl')) {
                             comp.setClass(`DDBControlControl ${rowsClass}`);
-                            comp.view.el.innerHTML = `IFRAME (${attr.rows} rows)`;
+                            compEl.textContent = `IFRAME (${attr.rows ?? ''} rows)`;
                         }
                     });
                     return this;

@@ -1,18 +1,73 @@
 import * as Const from './const';
 import loadComponents from './components';
 import loadBlocks from './blocks';
-import loadCommands from './commands'
-import loadCommands_Buttons from './commands_button'
-import loadPanels from './panels'
-import loadTraits from './traits'
-import * as Crm from './crm'
+import loadCommands from './commands';
+import loadCommands_Buttons from './commands_button';
+import loadPanels from './panels';
+import loadTraits from './traits';
+import * as Crm from './crm';
 import { v4 as uuidv4 } from 'uuid';
 
+const CONTAINER_TYPES = new Set([
+    'MetadataComponent',
+    'HeaderComponent',
+    'FooterComponent',
+    'TabsComponent',
+    'TabComponent',
+    'TabHeaderComponent',
+    'TabFooterComponent',
+    'SectionsComponent',
+    'SectionComponent',
+]);
+
+function regenerateClonedIds(component) {
+    if (!component) return;
+    if (component.is('EventComponent')) {
+        component.setAttributes({
+            ...component.getAttributes(),
+            uniqueid: uuidv4().toUpperCase(),
+            func: '',
+        });
+    } else if (component.is('ParameterComponent')) {
+        component.setAttributes({
+            ...component.getAttributes(),
+            logicalname: '',
+        });
+    } else if (component.is('JavaScriptComponent')) {
+        component.setAttributes({
+            ...component.getAttributes(),
+            lib: '',
+        });
+    } else if (component.is('ButtonComponent')) {
+        component.setAttributes({
+            ...component.getAttributes(),
+            logicalname: '',
+        });
+    } else if (CONTAINER_TYPES.has(component.get?.('type'))) {
+        const attr = component.getAttributes();
+        if (attr?.id !== undefined) {
+            component.setAttributes({
+                ...attr,
+                id: uuidv4().toUpperCase(),
+            });
+        }
+    } else {
+        component.setAttributes({
+            ...component.getAttributes(),
+            uniqueid: uuidv4().toUpperCase(),
+            id: uuidv4().toUpperCase(),
+            logicalname: '',
+        });
+    }
+
+    const children = component.components?.();
+    if (children && typeof children.forEach === 'function') {
+        children.forEach((child) => regenerateClonedIds(child));
+    }
+}
+
 export default (editor, opts = {}) => {
-    const options = {
-        ...{
-        }, ...opts
-    };
+    const options = { ...opts };
 
     loadCommands(editor, options);
     loadCommands_Buttons(editor, options);
@@ -22,191 +77,129 @@ export default (editor, opts = {}) => {
     loadTraits(editor, options);
 
     editor.on('load', () => {
-        editor.Panels.getButton('views', 'open-blocks').set('active', true);
+        editor.Panels.getButton('views', 'open-blocks')?.set('active', true);
         editor.addComponents(Const.NewDDB);
         const dc = editor.DomComponents;
         editor.select(dc.getComponents().at(0));
     });
+
     editor.on('component:clone', (component) => {
-        if (component.is('EventComponent')) {
-            component.setAttributes({
-                ...component.getAttributes(),
-                uniqueid: `${uuidv4().toUpperCase()}`,
-                func: ``,
-            });
-        }
-        else if (component.is('ParameterComponent')) {
-            component.setAttributes({
-                ...component.getAttributes(),
-                logicalname: ``,
-            });
-        }
-        else if (component.is('JavaScriptComponent')) {
-            component.setAttributes({
-                ...component.getAttributes(),
-                lib: ``,
-            });
-        }
-        else if (component.is('ButtonComponent')) {
-            component.setAttributes({
-                ...component.getAttributes(),
-                logicalname: ``,
-            });
-        }
-        //else if (
-        //    component.is('LabelComponent') ||
-        //    component.is('ControlTextBoxComponent') ||
-        //    component.is('ControlTextAreaComponent') ||
-        //    component.is('ControlDateTimeComponent') ||
-        //    component.is('ControlNumberComponent')
-        //) {
-        else
-        {
-            component.setAttributes({
-                ...component.getAttributes(),
-                uniqueid: `${uuidv4().toUpperCase()}`,
-                id: `${uuidv4().toUpperCase()}`,
-                logicalname: ``,
-            });
-        }
+        regenerateClonedIds(component);
     });
+
     editor.on('component:add', (component) => {
+        const parent = component.parent();
+        if (!parent) return;
+
         if (component.is('HeaderComponent')) {
-            const parent = component.parent();
             if (parent.find('.DDBHeader').length > 1) {
+                component.remove();
                 Crm.ShowAlert(Const.OnlyOneHeader);
-                component.remove();
             }
-        }
-        if (component.is('FooterComponent')) {
-            const parent = component.parent();
+        } else if (component.is('FooterComponent')) {
             if (parent.find('.DDBFooter').length > 1) {
+                component.remove();
                 Crm.ShowAlert(Const.OnlyOneFooter);
-                component.remove();
             }
-        }
-        if (component.is('TabHeaderComponent')) {
-            const parent = component.parent();
+        } else if (component.is('TabHeaderComponent')) {
             if (parent.find('.DDBTabHeader').length > 1) {
+                component.remove();
                 Crm.ShowAlert(Const.OnlyOneTabHeader);
-                component.remove();
             }
-        }
-        if (component.is('TabFooterComponent')) {
-            const parent = component.parent();
+        } else if (component.is('TabFooterComponent')) {
             if (parent.find('.DDBTabFooter').length > 1) {
+                component.remove();
                 Crm.ShowAlert(Const.OnlyOneTabFooter);
-                component.remove();
             }
-        }
-        if (component.is('SectionComponent')) {
-            const parent = component.parent();
+        } else if (component.is('SectionComponent')) {
             if (parent.find('.DDBSection').length > 3) {
-                Crm.ShowAlert(Const.Only3Section);
                 component.remove();
+                Crm.ShowAlert(Const.Only3Section);
             }
-        }
-        if (component.is('LabelComponent')) {
-            const parent = component.parent();
-            if (parent.is('HeaderComponent')) {
-                if (parent.find('.DDBLabel').length > 2) {
-                    Crm.ShowAlert(Const.OnlyTwoLabelInHeader);
-                    component.remove();
-                }
+        } else if (component.is('LabelComponent')) {
+            if (parent.is('HeaderComponent') && parent.find('.DDBLabel').length > 2) {
+                component.remove();
+                Crm.ShowAlert(Const.OnlyTwoLabelInHeader);
             }
         }
     });
-    editor.on('component:selected', async (component) => {
+
+    editor.on('component:selected', (component) => {
+        const wrapper = editor.DomComponents.getWrapper();
+        if (!wrapper) return;
+
         if (component.is('MetadataComponent')) {
-            const dynamicLoadEvents = () => {
-                const eventid = component.get('traits').where({ name: 'eventid' })[0];
-                if (!eventid) return;
-                const options = [{ id: '', name: ' ' }];
-                const events = editor.DomComponents.getWrapper().find('.DDBEvent');
-                if (!events) return;
-                events.map((comp) => {
-                    const attr = comp.getAttributes();
-                    if (attr.eventtype === 'onload') {
-                        options.push({ id: attr.uniqueid, name: attr.func });
-                    }
-                    return options;
-                });
-                eventid.set('options', options);
-            }
-            dynamicLoadEvents();
-        }
-        if (component.is('ButtonComponent')) {
             const eventid = component.get('traits').where({ name: 'eventid' })[0];
             if (!eventid) return;
-            const options = [{ id: ' ', name: ' ' }];
-            const events = editor.DomComponents.getWrapper().find('.DDBEvent');
-            if (!events) return;
-            events.map((comp) => {
+            const optionsList = [{ id: '', name: ' ' }];
+            const events = wrapper.find('.DDBEvent') || [];
+            events.forEach((comp) => {
+                const attr = comp.getAttributes();
+                if (attr.eventtype === 'onload') {
+                    optionsList.push({ id: attr.uniqueid, name: attr.func });
+                }
+            });
+            eventid.set('options', optionsList);
+        } else if (component.is('ButtonComponent')) {
+            const eventid = component.get('traits').where({ name: 'eventid' })[0];
+            if (!eventid) return;
+            const optionsList = [{ id: '', name: ' ' }];
+            const events = wrapper.find('.DDBEvent') || [];
+            events.forEach((comp) => {
                 const attr = comp.getAttributes();
                 if (attr.eventtype === 'onclick') {
-                    options.push({ id: attr.uniqueid, name: attr.func });
+                    optionsList.push({ id: attr.uniqueid, name: attr.func });
                 }
-                return options;
             });
-            eventid.set('options', options);
-        }
-        if (
+            eventid.set('options', optionsList);
+        } else if (
             component.is('ControlAdvFindComponent') ||
             component.is('ControlAdvFindResultComponent') ||
             component.is('ControlUploadComponent') ||
             component.is('ControlAdvFindAndResultComponent') ||
             component.is('ControlMultiselectLookupComponent')
         ) {
-            const parameters = editor.DomComponents.getWrapper().find('.DDBParameter');
-            const options = [];
-            const options2 = [];
-            const options3 = [];
-            parameters.map((comp) => {
+            const parameters = wrapper.find('.DDBParameter') || [];
+            const safeStringOptions = [];
+            const booleanOptions = [];
+            const integerOptions = [];
+            parameters.forEach((comp) => {
                 const attr = comp.getAttributes();
-                if (attr.parametertype === 'SafeString') { options.push({ id: attr.logicalname, name: attr.logicalname }); }
-                if (attr.parametertype === 'Boolean') { options2.push({ id: attr.logicalname, name: attr.logicalname }); }
-                if (attr.parametertype === 'Integer') { options3.push({ id: attr.logicalname, name: attr.logicalname }); }
-                return options;
+                if (attr.parametertype === 'SafeString') safeStringOptions.push({ id: attr.logicalname, name: attr.logicalname });
+                if (attr.parametertype === 'Boolean') booleanOptions.push({ id: attr.logicalname, name: attr.logicalname });
+                if (attr.parametertype === 'Integer') integerOptions.push({ id: attr.logicalname, name: attr.logicalname });
             });
-            const para_fetchxml = component.get('traits').where({ name: 'para_fetchxml' })[0];
-            para_fetchxml?.set('options', options);
-            const para_entitylogicalname = component.get('traits').where({ name: 'para_entitylogicalname' })[0];
-            para_entitylogicalname?.set('options', options);
-            const para_validationerrormessage = component.get('traits').where({ name: 'para_validationerrormessage' })[0];
-            para_validationerrormessage?.set('options', options);
-            const para_layout_xml = component.get('traits').where({ name: 'para_layout_xml' })[0];
-            para_layout_xml?.set('options', options);
-            const para_selected_records = component.get('traits').where({ name: 'para_selected_records' })[0];
-            para_selected_records?.set('options', options);
-            const para_isvalid = component.get('traits').where({ name: 'para_isvalid' })[0];
-            para_isvalid?.set('options', options2);
-            const para_attachment_file_name = component.get('traits').where({ name: 'para_attachment_file_name' })[0];
-            para_attachment_file_name?.set('options', options);
-            const para_uploaded_file_size = component.get('traits').where({ name: 'para_uploaded_file_size' })[0];
-            para_uploaded_file_size?.set('options', options3);
-
-            const para_targetentities = component.get('traits').where({ name: 'para_targetentities' })[0];
-            para_targetentities?.set('options', options);
-            const para_selectedentities = component.get('traits').where({ name: 'para_selectedentities' })[0];
-            para_selectedentities?.set('options', options);
-            const para_isdisabled = component.get('traits').where({ name: 'para_isdisabled' })[0];
-            para_isdisabled?.set('options', options);
-            const para_disablemru = component.get('traits').where({ name: 'para_disablemru' })[0];
-            para_disablemru?.set('options', options);
-        }
-        if (component.is('ControlEntityOptionSetComponent')) {
-            const parameters = editor.DomComponents.getWrapper().find('.DDBParameter');
-            const options = [];
-            parameters.map((comp) => {
+            const setTraitOptions = (name, optsList) => {
+                component.get('traits').where({ name })[0]?.set('options', optsList);
+            };
+            [
+                'para_fetchxml',
+                'para_entitylogicalname',
+                'para_validationerrormessage',
+                'para_layout_xml',
+                'para_selected_records',
+                'para_attachment_file_name',
+                'para_targetentities',
+                'para_selectedentities',
+                'para_isdisabled',
+                'para_disablemru',
+            ].forEach((name) => setTraitOptions(name, safeStringOptions));
+            setTraitOptions('para_isvalid', booleanOptions);
+            setTraitOptions('para_uploaded_file_size', integerOptions);
+        } else if (component.is('ControlEntityOptionSetComponent')) {
+            const parameters = wrapper.find('.DDBParameter') || [];
+            const safeStringOptions = [];
+            parameters.forEach((comp) => {
                 const attr = comp.getAttributes();
-                if (attr.parametertype === 'SafeString') { options.push({ id: attr.logicalname, name: attr.logicalname }); }
-                return options;
+                if (attr.parametertype === 'SafeString') {
+                    safeStringOptions.push({ id: attr.logicalname, name: attr.logicalname });
+                }
             });
-            const para_entitylogicalname = component.get('traits').where({ name: 'para_entitylogicalname' })[0];
-            para_entitylogicalname.set('options', options);
-        }
-        if (component.is("wrapper")) {
+            component.get('traits').where({ name: 'para_entitylogicalname' })[0]?.set('options', safeStringOptions);
+        } else if (component.is('wrapper')) {
             component.set('badgable', false);
         }
     });
 };
+
+export { regenerateClonedIds };

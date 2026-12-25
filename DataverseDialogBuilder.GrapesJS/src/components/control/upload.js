@@ -92,6 +92,7 @@ export default (editor, options) => {
                         });
                     }
                     model.listenTo(model, 'change:attributes:logicalname', model.changedUpload);
+                    model.listenTo(model, 'change:attributes:label', model.changedUpload);
                     model.listenTo(model, 'change:attributes:visible', model.changedUpload);
                     model.listenTo(model, 'change:attributes:para_attachment_file_name', model.changedUpload);
                     model.listenTo(model, 'change:attributes:para_uploaded_file_size', model.changedUpload);
@@ -107,7 +108,7 @@ export default (editor, options) => {
         <labels>
             <label description='${Helper.escapeXml(Helper.UndefinedToEmpty(attr.label))}' languagecode='${Helper.getLanguageCode(editor)}' />
         </labels>
-        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${attr.logicalname}' classid='${GUID.PLACE_HOLDER_CONTROL}' disabled='${Helper.toTrueFalse(attr.disabled)}' isunbound='true'>
+        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${Helper.escapeXml(Helper.toString(attr.logicalname))}' classid='${GUID.PLACE_HOLDER_CONTROL}' disabled='false' isunbound='true'>
             <parameters>
                 <MaxLength>8388608</MaxLength>
                 <Format>SingleLineOfText</Format>
@@ -119,17 +120,19 @@ export default (editor, options) => {
                 },
             },
             view: {
-                onRender({ el, model }) {
+                onRender({ model }) {
                     const attr = model.getAttributes();
                     const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.para_attachment_file_name) || Helper.isEmpty(attr.para_uploaded_file_size) ? 'BackgroundRed' : '';
                     const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains('DDBControlLabel')) {
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
                             comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `${attr.label ?? ''} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                            compEl.innerHTML = `${Helper.escapeHtml(attr.label ?? '')} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains('DDBControlControl')) {
-                            comp.view.el.innerHTML = `UPLOAD`;
+                        if (compEl.classList.contains('DDBControlControl')) {
+                            compEl.textContent = 'UPLOAD';
                         }
                     });
                     return this;

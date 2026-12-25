@@ -4,13 +4,8 @@ export default (editor) => {
         type: 'UnknownComponent',
         methods: {
             isComponent: (el) => {
-                if (el) {
-                    if (el.classList) {
-                        if (el && el.classList && el.classList.contains('DDBControlUnknown')) {
-                            return { type: 'UnknownComponent' };
-                        }
-                        return false;
-                    }
+                if (el?.classList?.contains('DDBControlUnknown')) {
+                    return { type: 'UnknownComponent' };
                 }
                 return false;
             },
@@ -37,7 +32,7 @@ export default (editor) => {
                             name: 'logicalname',
                             label: 'Logical Name (*)',
                             attributes: {
-                                id: "DDBLowercase"
+                                id: 'DDBLowercase'
                             }
                         },
                         {
@@ -54,22 +49,29 @@ export default (editor) => {
                     toolbar: [],
                 },
                 init() {
+                    const model = this;
+                    model.listenTo(model, 'change:attributes:logicalname', model.changedUnknown);
+                    this?.view?.render();
+                },
+                changedUnknown() {
                     this?.view?.render();
                 },
                 toFormXml() {
                     const attr = this.getAttributes();
-                    return attr.row;
+                    return attr.row ?? '';
                 },
             },
             view: {
-                onRender({ el, model }) {
+                onRender({ model }) {
                     const attr = model.getAttributes();
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains('DDBControlLabel')) {
-                            comp.view.el.innerHTML = `UNKNOWN ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
+                            compEl.innerHTML = `UNKNOWN ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains('DDBControlControl')) {
-                            comp.view.el.innerHTML = `UNKNOWN`;
+                        if (compEl.classList.contains('DDBControlControl')) {
+                            compEl.textContent = 'UNKNOWN';
                         }
                     });
                     return this;

@@ -3,6 +3,7 @@ import Helper from '../../helper';
 import * as Const from '../../const';
 import * as GUID from '../../guid';
 import * as Crm from '../../crm';
+import { setTraitText } from './baseControl';
 
 export default (editor, options) => {
     return {
@@ -312,101 +313,69 @@ export default (editor, options) => {
                             uniqueid: uuidv4().toUpperCase(),
                         });
                     }
-                    model.listenTo(model, 'change:attributes:logicalname', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:label', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:required', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:disabled', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:entitylogicalname01', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:entitylogicalname02', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:entitylogicalname03', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:entitylogicalname04', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:entitylogicalname05', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:viewid01', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:viewid02', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:viewid03', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:viewid04', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:viewid05', model.changedLookup);
-                    model.listenTo(model, 'change:attributes:visible', model.changedLookup);
+                    model.listenTo(model, 'change:attributes:logicalname', model.renderLookup);
+                    model.listenTo(model, 'change:attributes:label', model.renderLookup);
+                    model.listenTo(model, 'change:attributes:required', model.renderLookup);
+                    model.listenTo(model, 'change:attributes:disabled', model.renderLookup);
+                    model.listenTo(model, 'change:attributes:visible', model.renderLookup);
+                    for (let i = 1; i <= 5; i++) {
+                        model.listenTo(model, `change:attributes:entitylogicalname0${i}`, model.changedLookup);
+                        model.listenTo(model, `change:attributes:viewid0${i}`, model.changedLookup);
+                    }
                     model.changedLookup();
                 },
-                async getViewNames() {
-                    const model = this;
-                    const attr = model.getAttributes();
-                    let viewnames = '';
-                    const viewids = attr.viewid01.split(',');
-                    for (let i = 0; i < viewids.length; i++) {
-                        viewnames += `${await Crm.GetViewName(attr.entitylogicalname01, viewids[i])},`;
-                    }
-                    viewnames = viewnames.substring(0, viewnames.length - 1);
-                    return viewnames;
+                renderLookup() {
+                    this?.view?.render();
+                },
+                async getViewNames(entityLogicalName, viewidCsv) {
+                    if (Helper.isEmpty(entityLogicalName) || Helper.isEmpty(viewidCsv)) return '';
+                    const viewids = String(viewidCsv).split(',').filter(Boolean);
+                    if (viewids.length === 0) return '';
+                    const names = await Promise.all(viewids.map((id) => Crm.GetViewName(entityLogicalName, id)));
+                    return names.join(',');
                 },
                 async changedLookup() {
                     const model = this;
                     const attr = model.getAttributes();
-                    if (!Helper.isEmpty(attr.entitylogicalname01)) {
-                        model.getTrait('button_entitylogicalname01').attributes.text = attr.entitylogicalname01;
-                        model.getTrait('button_viewid01').attributes.text = await this.getViewNames();
+                    const tasks = [];
+                    for (let i = 1; i <= 5; i++) {
+                        const entity = attr[`entitylogicalname0${i}`];
+                        const viewid = attr[`viewid0${i}`];
+                        if (!Helper.isEmpty(entity)) {
+                            setTraitText(model, `button_entitylogicalname0${i}`, entity);
+                            if (!Helper.isEmpty(viewid)) {
+                                tasks.push(
+                                    this.getViewNames(entity, viewid).then((names) => {
+                                        if (names) setTraitText(model, `button_viewid0${i}`, names);
+                                    })
+                                );
+                            }
+                        }
                     }
-                    if (!Helper.isEmpty(attr.entitylogicalname02)) {
-                        model.getTrait('button_entitylogicalname02').attributes.text = attr.entitylogicalname02;
-                        model.getTrait('button_viewid02').attributes.text = await Crm.GetViewName(attr.entitylogicalname02, attr.viewid02);
-                    }
-                    if (!Helper.isEmpty(attr.entitylogicalname03)) {
-                        model.getTrait('button_entitylogicalname03').attributes.text = attr.entitylogicalname03;
-                        model.getTrait('button_viewid03').attributes.text = await Crm.GetViewName(attr.entitylogicalname03, attr.viewid03);
-                    }
-                    if (!Helper.isEmpty(attr.entitylogicalname04)) {
-                        model.getTrait('button_entitylogicalname04').attributes.text = attr.entitylogicalname04;
-                        model.getTrait('button_viewid04').attributes.text = await Crm.GetViewName(attr.entitylogicalname04, attr.viewid04);
-                    }
-                    if (!Helper.isEmpty(attr.entitylogicalname05)) {
-                        model.getTrait('button_entitylogicalname05').attributes.text = attr.entitylogicalname05;
-                        model.getTrait('button_viewid05').attributes.text = await Crm.GetViewName(attr.entitylogicalname05, attr.viewid05);
-                    }
+                    await Promise.all(tasks);
                     model?.view?.render();
                 },
                 getViewIds(model) {
                     const attr = model.getAttributes();
-                    return `<AvailableViewIds>${attr.viewid01}</AvailableViewIds>`;
+                    return `<AvailableViewIds>${Helper.escapeXml(Helper.toString(attr.viewid01))}</AvailableViewIds>`;
                 },
                 toFormXml() {
                     const model = this;
                     const attr = model.getAttributes();
                     let parameters = '';
-                    if (!Helper.isEmpty(attr.entitylogicalname01)) {
-                        parameters += `
+                    for (let i = 1; i <= 5; i++) {
+                        const entity = attr[`entitylogicalname0${i}`];
+                        const viewid = attr[`viewid0${i}`];
+                        if (!Helper.isEmpty(entity)) {
+                            const defaultView = !Helper.isEmpty(viewid)
+                                ? `<DefaultViewId>${Helper.escapeXml(String(viewid).split(',')[0])}</DefaultViewId>`
+                                : '';
+                            parameters += `
                             <TargetEntity>
-                                  ${!Helper.isEmpty(attr.viewid01) ? `<DefaultViewId>${attr.viewid01.split(',')[0]}</DefaultViewId>` : ''}
-                                  <EntityLogicalName>${attr.entitylogicalname01}</EntityLogicalName>
+                                  ${defaultView}
+                                  <EntityLogicalName>${Helper.escapeXml(Helper.toString(entity))}</EntityLogicalName>
                             </TargetEntity>`;
-                    }
-                    if (!Helper.isEmpty(attr.entitylogicalname02)) {
-                        parameters += `
-                            <TargetEntity>
-                                  ${!Helper.isEmpty(attr.viewid02) ? `<DefaultViewId>${attr.viewid02.split(',')[0]}</DefaultViewId>` : ''}
-                                  <EntityLogicalName>${attr.entitylogicalname02}</EntityLogicalName>
-                            </TargetEntity>`;
-                    }
-                    if (!Helper.isEmpty(attr.entitylogicalname03)) {
-                        parameters += `
-                            <TargetEntity>
-                                  ${!Helper.isEmpty(attr.viewid03) ? `<DefaultViewId>${attr.viewid03.split(',')[0]}</DefaultViewId>` : ''}
-                                  <EntityLogicalName>${attr.entitylogicalname03}</EntityLogicalName>
-                            </TargetEntity>`;
-                    }
-                    if (!Helper.isEmpty(attr.entitylogicalname04)) {
-                        parameters += `
-                            <TargetEntity>
-                                  ${!Helper.isEmpty(attr.viewid04) ? `<DefaultViewId>${attr.viewid04.split(',')[0]}</DefaultViewId>` : ''}
-                                  <EntityLogicalName>${attr.entitylogicalname04}</EntityLogicalName>
-                            </TargetEntity>`;
-                    }
-                    if (!Helper.isEmpty(attr.entitylogicalname05)) {
-                        parameters += `
-                            <TargetEntity>
-                                  ${!Helper.isEmpty(attr.viewid05) ? `<DefaultViewId>${attr.viewid05.split(',')[0]}</DefaultViewId>` : ''}
-                                  <EntityLogicalName>${attr.entitylogicalname05}</EntityLogicalName>
-                            </TargetEntity>`;
+                        }
                     }
                     return `
 <row>
@@ -414,7 +383,7 @@ export default (editor, options) => {
         <labels>
             <label description='${Helper.escapeXml(Helper.UndefinedToEmpty(attr.label))}' languagecode='${Helper.getLanguageCode(editor)}' />
         </labels>
-        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${attr.logicalname}' classid='${GUID.LOOKUP}' isrequired='${Helper.toTrueFalse(attr.required)}' disabled='${Helper.toTrueFalse(attr.disabled)}' isunbound='true'>
+        <control uniqueid='{${Helper.toGuidWithDefaultNewGuid(attr.uniqueid)}}' id='${Helper.escapeXml(Helper.toString(attr.logicalname))}' classid='${GUID.LOOKUP}' isrequired='${Helper.toTrueFalse(attr.required)}' disabled='${Helper.toTrueFalse(attr.disabled)}' isunbound='true'>
             <parameters>
                 <TargetEntities>
                     ${parameters}
@@ -434,28 +403,27 @@ export default (editor, options) => {
                 },
             },
             view: {
-                onRender({ el, model }) {
+                onRender({ model }) {
                     const attr = model.getAttributes();
-                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.entitylogicalname01?.toLowerCase()) || Helper.isEmpty(attr.viewid01)  ? 'BackgroundRed' : '';
+                    const errorClass = Helper.isEmpty(attr.logicalname?.toLowerCase()) || Helper.isEmpty(attr.entitylogicalname01?.toLowerCase()) || Helper.isEmpty(attr.viewid01) ? 'BackgroundRed' : '';
                     const visibleClass = attr.visible !== '1' ? 'Visibled' : '';
                     const requiredText = attr.required === '1' ? Const.Required : '';
                     const disabledIcon = attr.disabled === '1' ? Const.IconLock : '';
                     model.onAll((comp) => {
-                        if (comp.view.el.classList.contains('DDBControlLabel')) {
+                        const compEl = comp.view?.el;
+                        if (!compEl) return;
+                        if (compEl.classList.contains('DDBControlLabel')) {
                             comp.setClass(`DDBControlLabel ${errorClass} ${visibleClass}`);
-                            comp.view.el.innerHTML = `${disabledIcon} ${attr.label ?? ''} ${requiredText} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
+                            compEl.innerHTML = `${disabledIcon} ${Helper.escapeHtml(attr.label ?? '')} ${requiredText} ${Helper.ShowHideLogicalName(editor, attr.logicalname)}`;
                         }
-                        if (comp.view.el.classList.contains('DDBControlControl')) {
-                            let logicalnameText = '';
-                            if (!Helper.isEmpty(attr.entitylogicalname01)) logicalnameText += `${attr.entitylogicalname01?.toLowerCase()}, `;
-                            if (!Helper.isEmpty(attr.entitylogicalname02)) logicalnameText += `${attr.entitylogicalname02?.toLowerCase() }, `;
-                            if (!Helper.isEmpty(attr.entitylogicalname03)) logicalnameText += `${attr.entitylogicalname03?.toLowerCase() }, `;
-                            if (!Helper.isEmpty(attr.entitylogicalname04)) logicalnameText += `${attr.entitylogicalname04?.toLowerCase() }, `;
-                            if (!Helper.isEmpty(attr.entitylogicalname05)) logicalnameText += `${attr.entitylogicalname05?.toLowerCase() }, `;
-                            if (logicalnameText.length > 0) {
-                                logicalnameText = ` ${logicalnameText.substring(0, logicalnameText.length - 2)}`;
+                        if (compEl.classList.contains('DDBControlControl')) {
+                            const entities = [];
+                            for (let i = 1; i <= 5; i++) {
+                                const entity = attr[`entitylogicalname0${i}`];
+                                if (!Helper.isEmpty(entity)) entities.push(String(entity).toLowerCase());
                             }
-                            comp.view.el.innerHTML = `LOOKUP ${logicalnameText}`;
+                            const logicalnameText = entities.length > 0 ? ` ${entities.join(', ')}` : '';
+                            compEl.textContent = `LOOKUP ${logicalnameText}`;
                         }
                     });
                     return this;

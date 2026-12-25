@@ -1,7 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import Helper from '../../helper';
 import * as Const from '../../const';
-import * as GUID from '../../guid';
 export default (editor, options) => {
     return {
         type: 'ControlSpacerComponent',
