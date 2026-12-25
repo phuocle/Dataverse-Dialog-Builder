@@ -107,6 +107,12 @@ namespace DataverseDialogBuilder.CustomAction
                 case "GetLanguageCode":
                     output = Action.GetLanguageCode(context, serviceAdmin, service, tracing, json);
                     break;
+                case "GetCustomControls":
+                    output = Action.GetCustomControls(context, serviceAdmin, service, tracing, json);
+                    break;
+                case "GetCustomControlManifest":
+                    output = Action.GetCustomControlManifest(context, serviceAdmin, service, tracing, json);
+                    break;
             }
             outputs.Add(new KeyValuePair<string, object>("output", output));
             return outputs;

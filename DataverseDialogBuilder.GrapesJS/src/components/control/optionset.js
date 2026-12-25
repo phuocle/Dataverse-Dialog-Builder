@@ -24,6 +24,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlOptionSetComponent',
     className: 'DDBControlOptionSet',
     name: 'OptionSet',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('OptionSet'),
         labelTrait(),

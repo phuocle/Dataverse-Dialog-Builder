@@ -24,6 +24,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlTwoOptionsComponent',
     className: 'DDBControlTwoOptions',
     name: 'TwoOptions',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('TwoOptions'),
         labelTrait(),

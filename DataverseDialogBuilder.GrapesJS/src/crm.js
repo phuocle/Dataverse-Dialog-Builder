@@ -188,6 +188,85 @@ export async function GetForm(formid) {
     }
 }
 
+const OFFLINE_PCF_MANIFESTS = [
+    {
+        id: '{10000000-0000-0000-0000-000000000001}',
+        name: 'Contoso.StarRating',
+        display_name: 'Star Rating',
+        control_type: 'standard',
+        primary_types: ['Whole.None', 'Decimal'],
+        properties: [
+            { name: 'ratingValue', display_name: 'Rating Value', usage: 'bound', required: true, of_types: ['Whole.None', 'Decimal'], enum_values: [] },
+            { name: 'maxStars', display_name: 'Max Stars', usage: 'input', required: false, of_types: ['Whole.None'], enum_values: [] },
+            { name: 'theme', display_name: 'Theme', usage: 'input', required: false, of_types: ['Enum'], enum_values: [{ Name: 'Gold', Value: 'gold' }, { Name: 'Blue', Value: 'blue' }] },
+        ],
+        datasets: [],
+    },
+    {
+        id: '{10000000-0000-0000-0000-000000000002}',
+        name: 'Contoso.MaskedInput',
+        display_name: 'Masked Input',
+        control_type: 'standard',
+        primary_types: ['SingleLine.Text', 'SingleLine.Phone', 'SingleLine.Email'],
+        properties: [
+            { name: 'value', display_name: 'Value', usage: 'bound', required: true, of_types: ['SingleLine.Text', 'SingleLine.Phone', 'SingleLine.Email'], enum_values: [] },
+            { name: 'mask', display_name: 'Input Mask', usage: 'input', required: true, of_types: ['SingleLine.Text'], enum_values: [] },
+        ],
+        datasets: [],
+    },
+    {
+        id: '{10000000-0000-0000-0000-000000000003}',
+        name: 'Contoso.KanbanBoard',
+        display_name: 'Kanban Board',
+        control_type: 'dataset',
+        primary_types: [],
+        properties: [
+            { name: 'groupByField', display_name: 'Group By Field', usage: 'input', required: true, of_types: ['SingleLine.Text'], enum_values: [] },
+        ],
+        datasets: [{ name: 'records', display_name: 'Records' }],
+    },
+    {
+        id: '{10000000-0000-0000-0000-000000000004}',
+        name: 'PowerAppsModernization.ModernReports.ModernReportViewer',
+        display_name: 'Modern Report Viewer',
+        control_type: 'standard',
+        primary_types: ['SingleLine.Text'],
+        properties: [
+            { name: 'dialogHeader', display_name: 'Dialog Header', usage: 'input', required: false, of_types: ['SingleLine.Text'], enum_values: [] },
+            { name: 'reportUrl', display_name: 'Report URL', usage: 'input', required: true, of_types: ['SingleLine.Text'], enum_values: [] },
+        ],
+        datasets: [],
+    },
+];
+
+export async function GetCustomControls(data_type = '', control_type = '') {
+    try {
+        const output = await ExecuteCustomAction('GetCustomControls', { data_type, control_type });
+        return output.controls ?? [];
+    } catch {
+        return OFFLINE_PCF_MANIFESTS.filter((c) => {
+            if (control_type && c.control_type !== control_type) return false;
+            if (data_type && !c.primary_types.includes(data_type)) return false;
+            return true;
+        }).map(({ id, name, display_name, control_type: ct, primary_types }) => ({
+            id,
+            name,
+            display_name,
+            control_type: ct,
+            primary_types,
+        }));
+    }
+}
+
+export async function GetCustomControlManifest(name) {
+    try {
+        const output = await ExecuteCustomAction('GetCustomControlManifest', { name });
+        return output.manifest ?? null;
+    } catch {
+        return OFFLINE_PCF_MANIFESTS.find((c) => c.name === name) ?? null;
+    }
+}
+
 export function ShowProcessing(text) {
     try {
         getXrm().Utility.showProgressIndicator(text === undefined ? 'Processing ...' : text);

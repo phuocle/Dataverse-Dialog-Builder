@@ -29,6 +29,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlLookupComponent',
     className: 'DDBControlLookup',
     name: 'Lookup',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('Lookup'),
         labelTrait(),

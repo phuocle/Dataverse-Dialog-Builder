@@ -408,5 +408,120 @@ namespace DataverseDialogBuilder.CustomAction.Tests
             Assert.Equal(string.Empty, notFoundRes["entity_logical_name"]);
             Assert.Equal(string.Empty, notFoundRes["option_set_name"]);
         }
+
+        [Fact]
+        public void ParseManifestXml_HandlesStandardTypeGroupEnumDatasetAndInvalidXml()
+        {
+            // Empty, malformed, and missing <control>
+            var empty = Action.ParseManifestXml("Fallback.Ctrl", "");
+            Assert.Equal("Fallback.Ctrl", empty.name);
+            Assert.Equal("standard", empty.control_type);
+
+            var badXml = Action.ParseManifestXml("Bad.Ctrl", "<manifest><broken></manifest>");
+            Assert.Equal("Bad.Ctrl", badXml.name);
+
+            var noControl = Action.ParseManifestXml("NoCtrl", "<manifest><other/></manifest>");
+            Assert.Equal("NoCtrl", noControl.name);
+
+            // Rich standard manifest with type-group, bound, input, Enum, unnamed skipped nodes
+            var stdXml = @"
+<manifest>
+  <control namespace=""Contoso"" constructor=""StarRating"" version=""1.0.0"" display-name-key=""Star Rating"" control-type=""standard"">
+    <type-group name=""numbers""><type>Whole.None</type><type>Decimal</type><type>Whole.None</type></type-group>
+    <type-group name=""""><type>Ignored</type></type-group>
+    <property name="""" of-type=""SingleLine.Text"" />
+    <property name=""ratingValue"" display-name-key=""Rating Value"" of-type-group=""numbers"" usage=""bound"" required=""true"" />
+    <property name=""theme"" of-type=""Enum"" usage=""input"" required=""false"">
+      <value name=""Gold"" display-name-key=""Gold Star"">gold</value>
+      <value name=""Blue"">blue</value>
+    </property>
+    <property name=""maxStars"" of-type=""Whole.None"" />
+  </control>
+</manifest>";
+            var parsed = Action.ParseManifestXml("", stdXml);
+            Assert.Equal("Contoso.StarRating", parsed.name);
+            Assert.Equal("Star Rating", parsed.display_name);
+            Assert.Equal("standard", parsed.control_type);
+            Assert.Equal(3, parsed.properties.Count);
+            Assert.Equal(new[] { "Whole.None", "Decimal" }, parsed.properties[0].of_types);
+            Assert.Equal("bound", parsed.properties[0].usage);
+            Assert.True(parsed.properties[0].required);
+            Assert.Equal(2, parsed.properties[1].enum_values.Count);
+            Assert.Equal("Gold Star", parsed.properties[1].enum_values[0].Name);
+            Assert.Equal("gold", parsed.properties[1].enum_values[0].Value);
+            Assert.Equal("input", parsed.properties[2].usage);
+
+            // Dataset manifest
+            var dsXml = @"
+<manifest>
+  <control namespace=""Contoso"" constructor=""KanbanBoard"" control-type=""dataset"">
+    <data-set name="""" />
+    <data-set name=""sampleDataSet"" display-name-key=""Board Records"" />
+  </control>
+</manifest>";
+            var dsParsed = Action.ParseManifestXml("Contoso.KanbanBoard", dsXml);
+            Assert.Equal("dataset", dsParsed.control_type);
+            Assert.Single(dsParsed.datasets);
+            Assert.Equal("sampleDataSet", dsParsed.datasets[0].name);
+            Assert.Equal("Board Records", dsParsed.datasets[0].display_name);
+        }
+
+        [Fact]
+        public void GetCustomControls_FiltersByControlTypeAndDataType()
+        {
+            var e1 = new Entity("customcontrol", Guid.NewGuid());
+            e1["name"] = "Contoso.StarRating";
+            e1["manifest"] = @"<manifest><control namespace=""Contoso"" constructor=""StarRating"" display-name-key=""Star Rating""><property name=""val"" of-type=""Whole.None"" usage=""bound"" required=""true"" /></control></manifest>";
+            e1["compatibledatatypes"] = "<compatibledatatypes><datatype>Whole.None</datatype></compatibledatatypes>";
+
+            var e2 = new Entity("customcontrol", Guid.NewGuid());
+            e2["name"] = "Contoso.Kanban";
+            e2["manifest"] = @"<manifest><control namespace=""Contoso"" constructor=""Kanban"" control-type=""dataset""><data-set name=""items"" /></control></manifest>";
+
+            var e3 = new Entity("customcontrol", Guid.NewGuid());
+            e3["name"] = "Contoso.Widget";
+            e3["manifest"] = @"<manifest><control namespace=""Contoso"" constructor=""Widget""><property name=""url"" of-type=""SingleLine.URL"" usage=""input"" /></control></manifest>";
+
+            var eSkip = new Entity("customcontrol", Guid.NewGuid());
+            eSkip["name"] = "";
+
+            _admin.Setup(s => s.RetrieveMultiple(It.Is<QueryExpression>(q => q.EntityName == "customcontrol")))
+                  .Returns(new EntityCollection(new List<Entity> { e1, e2, e3, eSkip }));
+
+            // Unfiltered (blank json) returns all 3 named controls
+            var allJson = Action.GetCustomControls(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, "");
+            Assert.Contains("Contoso.StarRating", allJson);
+            Assert.Contains("Contoso.Kanban", allJson);
+            Assert.Contains("Contoso.Widget", allJson);
+
+            // Filter by control_type=dataset
+            var dsJson = Action.GetCustomControls(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, "{\"control_type\":\"dataset\"}");
+            Assert.Contains("Contoso.Kanban", dsJson);
+            Assert.DoesNotContain("Contoso.StarRating", dsJson);
+
+            // Filter by data_type=Whole.None
+            var numJson = Action.GetCustomControls(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, "{\"control_type\":\"standard\",\"data_type\":\"Whole.None\"}");
+            Assert.Contains("Contoso.StarRating", numJson);
+            Assert.DoesNotContain("Contoso.Widget", numJson);
+        }
+
+        [Fact]
+        public void GetCustomControlManifest_ReturnsParsedManifestOrNull()
+        {
+            var emptyJson = Action.GetCustomControlManifest(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, "");
+            var emptyRes = SimpleJson.DeserializeObject<Dictionary<string, object>>(emptyJson);
+            Assert.Equal(true, emptyRes["ok"]);
+            Assert.Null(emptyRes["manifest"]);
+
+            var entity = new Entity("customcontrol", Guid.NewGuid());
+            entity["name"] = "Contoso.StarRating";
+            entity["manifest"] = @"<manifest><control namespace=""Contoso"" constructor=""StarRating""><property name=""val"" of-type=""Whole.None"" usage=""bound"" required=""true"" /></control></manifest>";
+            _admin.Setup(s => s.RetrieveMultiple(It.Is<QueryExpression>(q => q.EntityName == "customcontrol")))
+                  .Returns(new EntityCollection(new List<Entity> { entity }));
+
+            var foundJson = Action.GetCustomControlManifest(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, "{\"name\":\"Contoso.StarRating\"}");
+            Assert.Contains("Contoso.StarRating", foundJson);
+            Assert.Contains("rating", foundJson.ToLowerInvariant());
+        }
     }
 }
