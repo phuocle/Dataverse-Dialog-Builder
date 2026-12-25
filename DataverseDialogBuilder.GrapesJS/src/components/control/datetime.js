@@ -12,6 +12,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlDateTimeComponent',
     className: 'DDBControlDateTime',
     name: 'DateTime',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('DateTime'),
         labelTrait(),

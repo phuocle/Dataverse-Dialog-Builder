@@ -3,6 +3,7 @@ import * as Crm from './crm';
 import * as ControlName from './controlname';
 import xmlFormat from 'xml-formatter';
 import { v4 as uuidv4 } from 'uuid';
+import { buildPcfControlDescriptionXml } from './pcf';
 
 const helpers = {
     toArray: (value) => {
@@ -267,7 +268,7 @@ const helpers = {
                 },
                 {
                     selector: '.DDBControlDateTime',
-                    when: (a) => a.datetimetype === 'Time',
+                    when: (a) => a.datetimetype === 'Time' && this.isEmpty(a.pcf_config),
                     controlName: ControlName.MscrmControls_FieldControls_TimeControl,
                     params: (a) => paramTags([['value', 'DateAndTime.DateAndTime', a.logicalname]]),
                 },
@@ -282,13 +283,13 @@ const helpers = {
                 },
                 {
                     selector: '.DDBControlTextBox',
-                    when: (a) => a.textboxtype === 'Phone',
+                    when: (a) => a.textboxtype === 'Phone' && this.isEmpty(a.pcf_config),
                     controlName: ControlName.MscrmControls_FieldControls_PhoneNumberControl,
                     params: (a) => paramTags([['value', 'SingleLine.Phone', a.logicalname]]),
                 },
                 {
                     selector: '.DDBControlTwoOptions',
-                    when: (a) => a.twooptionstype === 'Toggle',
+                    when: (a) => a.twooptionstype === 'Toggle' && this.isEmpty(a.pcf_config),
                     controlName: ControlName.MscrmControls_FieldControls_ToggleControl,
                     params: (a) => paramTags([['value', 'TwoOptions', a.logicalname]]),
                 },
@@ -302,6 +303,27 @@ const helpers = {
                         controlDescription += spec.raw(attr);
                     } else if (!spec.when || spec.when(attr)) {
                         controlDescription += getControlDescription(attr.uniqueid, spec.controlName, spec.params(attr));
+                    }
+                });
+            });
+
+            const pcfSelectors = [
+                '.DDBControlTextBox',
+                '.DDBControlTextArea',
+                '.DDBControlNumber',
+                '.DDBControlDateTime',
+                '.DDBControlOptionSet',
+                '.DDBControlTwoOptions',
+                '.DDBControlLookup',
+                '.DDBControlDropDown',
+                '.DDBControlSubgrid',
+                '.DDBControlCustomPcf',
+            ];
+            pcfSelectors.forEach((sel) => {
+                wrapper.find(sel).forEach((comp) => {
+                    const attr = comp.getAttributes();
+                    if (!this.isEmpty(attr.pcf_config)) {
+                        controlDescription += buildPcfControlDescriptionXml(attr.uniqueid, attr.pcf_config, attr.logicalname);
                     }
                 });
             });

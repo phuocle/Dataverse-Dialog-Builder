@@ -2,6 +2,7 @@ import Helper from './helper';
 import * as Const from './const';
 import * as Crm from './crm';
 import * as GUID from './guid';
+import { openPcfConfiguratorModal } from './pcf';
 
 function isStandaloneMode() {
     try {
@@ -127,4 +128,12 @@ export default (editor) => {
     for (let i = 1; i <= 5; i++) {
         commands.add(`trait_button_select_viewid_0${i}`, createSelectViewCommand(`entitylogicalname0${i}`, `viewid0${i}`));
     }
+
+    commands.add('trait_button_configure_pcf', {
+        async run(ed) {
+            const component = ed.getSelected();
+            if (!component) return;
+            await openPcfConfiguratorModal(ed, component);
+        },
+    });
 };

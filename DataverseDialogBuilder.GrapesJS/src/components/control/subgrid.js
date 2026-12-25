@@ -22,6 +22,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlSubgridComponent',
     className: 'DDBControlSubgrid',
     name: 'Subgrid',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('Subgrid'),
         labelTrait(),

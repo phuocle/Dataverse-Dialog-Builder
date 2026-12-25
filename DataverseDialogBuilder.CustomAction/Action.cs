@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security;
+using System.Xml.Linq;
 
 namespace DataverseDialogBuilder.CustomAction
 {
@@ -530,6 +531,201 @@ namespace DataverseDialogBuilder.CustomAction
                 ok = true,
                 message = string.Empty,
                 languagecode = GetLanguageCode(serviceAdmin) ?? 1033
+            };
+            return SimpleJson.SerializeObject(output);
+        }
+
+        internal static CustomControlManifestResult ParseManifestXml(string fallbackName, string manifestXml)
+        {
+            var result = new CustomControlManifestResult
+            {
+                name = fallbackName ?? string.Empty,
+                display_name = fallbackName ?? string.Empty,
+                control_type = "standard",
+                properties = new List<CustomControlProperty>(),
+                datasets = new List<CustomControlDataset>()
+            };
+            if (string.IsNullOrWhiteSpace(manifestXml)) return result;
+
+            XDocument doc;
+            try
+            {
+                doc = XDocument.Parse(manifestXml);
+            }
+            catch
+            {
+                return result;
+            }
+
+            var controlEl = doc.Descendants().FirstOrDefault(e => string.Equals(e.Name.LocalName, "control", StringComparison.OrdinalIgnoreCase));
+            if (controlEl == null) return result;
+
+            var ns = (string)controlEl.Attribute("namespace");
+            var ctor = (string)controlEl.Attribute("constructor");
+            if (string.IsNullOrWhiteSpace(result.name) && !string.IsNullOrWhiteSpace(ns) && !string.IsNullOrWhiteSpace(ctor))
+            {
+                result.name = $"{ns}.{ctor}";
+            }
+            var displayKey = (string)controlEl.Attribute("display-name-key");
+            result.display_name = !string.IsNullOrWhiteSpace(displayKey) ? displayKey : result.name;
+
+            var typeGroups = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var tg in controlEl.Elements().Where(e => string.Equals(e.Name.LocalName, "type-group", StringComparison.OrdinalIgnoreCase)))
+            {
+                var tgName = (string)tg.Attribute("name");
+                if (string.IsNullOrWhiteSpace(tgName)) continue;
+                var types = tg.Elements()
+                    .Where(e => string.Equals(e.Name.LocalName, "type", StringComparison.OrdinalIgnoreCase))
+                    .Select(e => e.Value?.Trim())
+                    .Where(v => !string.IsNullOrWhiteSpace(v))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                typeGroups[tgName] = types;
+            }
+
+            foreach (var propEl in controlEl.Elements().Where(e => string.Equals(e.Name.LocalName, "property", StringComparison.OrdinalIgnoreCase)))
+            {
+                var propName = (string)propEl.Attribute("name");
+                if (string.IsNullOrWhiteSpace(propName)) continue;
+
+                var propDisplay = (string)propEl.Attribute("display-name-key");
+                var usage = (string)propEl.Attribute("usage");
+                var required = string.Equals((string)propEl.Attribute("required"), "true", StringComparison.OrdinalIgnoreCase);
+                var ofType = (string)propEl.Attribute("of-type");
+                var ofTypeGroup = (string)propEl.Attribute("of-type-group");
+
+                var resolvedTypes = new List<string>();
+                if (!string.IsNullOrWhiteSpace(ofType))
+                {
+                    resolvedTypes.Add(ofType.Trim());
+                }
+                else if (!string.IsNullOrWhiteSpace(ofTypeGroup) && typeGroups.TryGetValue(ofTypeGroup, out var groupTypes))
+                {
+                    resolvedTypes.AddRange(groupTypes);
+                }
+
+                var enumValues = propEl.Elements()
+                    .Where(e => string.Equals(e.Name.LocalName, "value", StringComparison.OrdinalIgnoreCase))
+                    .Select(v => new NameValue
+                    {
+                        Name = (string)v.Attribute("display-name-key") ?? (string)v.Attribute("name") ?? v.Value,
+                        Value = v.Value?.Trim() ?? string.Empty
+                    })
+                    .ToList();
+
+                result.properties.Add(new CustomControlProperty
+                {
+                    name = propName,
+                    display_name = !string.IsNullOrWhiteSpace(propDisplay) ? propDisplay : propName,
+                    usage = !string.IsNullOrWhiteSpace(usage) ? usage.ToLowerInvariant() : "input",
+                    required = required,
+                    of_types = resolvedTypes,
+                    enum_values = enumValues
+                });
+            }
+
+            foreach (var dsEl in controlEl.Elements().Where(e => string.Equals(e.Name.LocalName, "data-set", StringComparison.OrdinalIgnoreCase)))
+            {
+                var dsName = (string)dsEl.Attribute("name");
+                if (string.IsNullOrWhiteSpace(dsName)) continue;
+                var dsDisplay = (string)dsEl.Attribute("display-name-key");
+                result.datasets.Add(new CustomControlDataset
+                {
+                    name = dsName,
+                    display_name = !string.IsNullOrWhiteSpace(dsDisplay) ? dsDisplay : dsName
+                });
+            }
+
+            var ctrlTypeAttr = (string)controlEl.Attribute("control-type");
+            if (result.datasets.Count > 0 || string.Equals(ctrlTypeAttr, "dataset", StringComparison.OrdinalIgnoreCase))
+            {
+                result.control_type = "dataset";
+            }
+
+            return result;
+        }
+
+        internal static string GetCustomControls(IPluginExecutionContext context, IOrganizationService serviceAdmin, IOrganizationService service, ITracingService tracing, string json)
+        {
+            var input = string.IsNullOrWhiteSpace(json) ? new Input_GetCustomControls() : SimpleJson.DeserializeObject<Input_GetCustomControls>(json);
+            var query = new QueryExpression("customcontrol");
+            query.ColumnSet.AddColumns("customcontrolid", "name", "manifest", "compatibledatatypes");
+            query.AddOrder("name", OrderType.Ascending);
+
+            var rows = serviceAdmin.RetrieveMultiple(query);
+            var controls = new List<CustomControlSummary>();
+
+            foreach (var entity in rows.Entities)
+            {
+                var name = entity.GetAttributeValue<string>("name");
+                if (string.IsNullOrWhiteSpace(name)) continue;
+
+                var manifestXml = entity.GetAttributeValue<string>("manifest");
+                var compatibleXml = entity.GetAttributeValue<string>("compatibledatatypes") ?? string.Empty;
+                var parsed = ParseManifestXml(name, manifestXml);
+
+                var primaryProp = parsed.properties.FirstOrDefault(p => p.usage == "bound");
+                var primaryTypes = primaryProp != null
+                    ? primaryProp.of_types
+                    : parsed.properties.SelectMany(p => p.of_types).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+                if (!string.IsNullOrWhiteSpace(input.control_type) &&
+                    !string.Equals(parsed.control_type, input.control_type, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(input.data_type))
+                {
+                    var matchManifest = primaryTypes.Any(t => string.Equals(t, input.data_type, StringComparison.OrdinalIgnoreCase));
+                    var matchCompatible = compatibleXml.IndexOf(input.data_type, StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!matchManifest && !matchCompatible) continue;
+                }
+
+                controls.Add(new CustomControlSummary
+                {
+                    id = "{" + entity.Id.ToString().ToUpper() + "}",
+                    name = parsed.name,
+                    display_name = parsed.display_name,
+                    control_type = parsed.control_type,
+                    primary_types = primaryTypes
+                });
+            }
+
+            var output = new
+            {
+                ok = true,
+                message = string.Empty,
+                controls
+            };
+            return SimpleJson.SerializeObject(output);
+        }
+
+        internal static string GetCustomControlManifest(IPluginExecutionContext context, IOrganizationService serviceAdmin, IOrganizationService service, ITracingService tracing, string json)
+        {
+            var input = string.IsNullOrWhiteSpace(json) ? new Input_GetCustomControlManifest() : SimpleJson.DeserializeObject<Input_GetCustomControlManifest>(json);
+            CustomControlManifestResult manifest = null;
+
+            if (!string.IsNullOrWhiteSpace(input.name))
+            {
+                var query = new QueryExpression("customcontrol");
+                query.ColumnSet.AddColumns("customcontrolid", "name", "manifest");
+                query.Criteria.AddCondition("name", ConditionOperator.Equal, input.name);
+                query.TopCount = 1;
+
+                var rows = serviceAdmin.RetrieveMultiple(query);
+                if (rows.Entities.Count > 0)
+                {
+                    var entity = rows.Entities[0];
+                    manifest = ParseManifestXml(entity.GetAttributeValue<string>("name"), entity.GetAttributeValue<string>("manifest"));
+                }
+            }
+
+            var output = new
+            {
+                ok = true,
+                message = string.Empty,
+                manifest
             };
             return SimpleJson.SerializeObject(output);
         }

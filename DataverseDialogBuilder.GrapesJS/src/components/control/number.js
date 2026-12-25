@@ -19,6 +19,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlNumberComponent',
     className: 'DDBControlNumber',
     name: 'Number',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('Number'),
         labelTrait(),

@@ -1,4 +1,4 @@
-﻿namespace DataverseDialogBuilder.CustomAction
+namespace DataverseDialogBuilder.CustomAction
 {
     internal class Output
     {
@@ -88,5 +88,50 @@
     internal class Input_GetForm
     {
         public string formid { get; set; }
+    }
+
+    internal class Input_GetCustomControls
+    {
+        public string data_type { get; set; }
+        public string control_type { get; set; }
+    }
+
+    internal class Input_GetCustomControlManifest
+    {
+        public string name { get; set; }
+    }
+
+    internal class CustomControlSummary
+    {
+        public string id { get; set; }
+        public string name { get; set; }
+        public string display_name { get; set; }
+        public string control_type { get; set; }
+        public System.Collections.Generic.List<string> primary_types { get; set; }
+    }
+
+    internal class CustomControlProperty
+    {
+        public string name { get; set; }
+        public string display_name { get; set; }
+        public string usage { get; set; }
+        public bool required { get; set; }
+        public System.Collections.Generic.List<string> of_types { get; set; }
+        public System.Collections.Generic.List<NameValue> enum_values { get; set; }
+    }
+
+    internal class CustomControlDataset
+    {
+        public string name { get; set; }
+        public string display_name { get; set; }
+    }
+
+    internal class CustomControlManifestResult
+    {
+        public string name { get; set; }
+        public string display_name { get; set; }
+        public string control_type { get; set; }
+        public System.Collections.Generic.List<CustomControlProperty> properties { get; set; }
+        public System.Collections.Generic.List<CustomControlDataset> datasets { get; set; }
     }
 }

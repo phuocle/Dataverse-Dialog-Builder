@@ -18,6 +18,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlDropDownComponent',
     className: 'DDBControlDropDown',
     name: 'DropDown',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('DropDown'),
         labelTrait(),

@@ -20,6 +20,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlTextBoxComponent',
     className: 'DDBControlTextBox',
     name: 'TextBox',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('TextBox'),
         labelTrait(),

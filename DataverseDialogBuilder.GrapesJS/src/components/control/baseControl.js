@@ -145,6 +145,7 @@ export function renderStandardControl(editor, model, {
     showFlags = false,
     useRowsClass = false,
     fixedLabel,
+    supportPcf = false,
 }) {
     const attr = model.getAttributes();
     const errorClass = isError(attr) ? 'BackgroundRed' : '';
@@ -152,6 +153,10 @@ export function renderStandardControl(editor, model, {
     const rowsClass = useRowsClass ? Helper.getRowsClass(attr.rows) : '';
     const requiredText = showFlags && attr.required === '1' ? Const.Required : '';
     const disabledIcon = showFlags && attr.disabled === '1' ? Const.IconLock : '';
+
+    if (supportPcf && !Helper.isEmpty(attr.pcf_name)) {
+        setTraitText(model, 'button_pcf', attr.pcf_name);
+    }
 
     model.onAll((comp) => {
         const compEl = comp.view?.el;
@@ -170,7 +175,9 @@ export function renderStandardControl(editor, model, {
             if (useRowsClass) {
                 comp.setClass(`DDBControlControl ${rowsClass}`);
             }
-            compEl.textContent = typeof controlText === 'function' ? controlText(attr) : controlText;
+            const baseText = typeof controlText === 'function' ? controlText(attr) : controlText;
+            const pcfBadge = supportPcf && !Helper.isEmpty(attr.pcf_name) ? ` [PCF: ${attr.pcf_name}]` : '';
+            compEl.textContent = `${baseText}${pcfBadge}`;
         }
     });
 }
@@ -182,6 +189,7 @@ export function createControlComponent(editor, {
     traits,
     draggable = '.DDBSection',
     copyable = true,
+    supportPcf = false,
     watchAttrs = [],
     changeHandlerName = 'changedControl',
     callOnInit = false,
@@ -191,6 +199,17 @@ export function createControlComponent(editor, {
     render,
     onRender,
 }) {
+    const finalTraits = supportPcf
+        ? [
+            ...traits,
+            hiddenTrait('pcf_name'),
+            hiddenTrait('pcf_config'),
+            buttonTrait('button_pcf', 'PCF Control', 'Configure PCF', 'trait_button_configure_pcf'),
+        ]
+        : traits;
+
+    const finalWatchAttrs = supportPcf ? [...watchAttrs, 'pcf_name', 'pcf_config'] : watchAttrs;
+
     const model = {
         defaults: {
             name,
@@ -201,11 +220,11 @@ export function createControlComponent(editor, {
             hoverable: false,
             draggable,
             droppable: false,
-            traits,
+            traits: finalTraits,
         },
         init: init || function defaultInit() {
             ensureControlIds(this);
-            listenAttributes(this, watchAttrs, this[changeHandlerName]);
+            listenAttributes(this, finalWatchAttrs, this[changeHandlerName]);
             if (callOnInit) {
                 this[changeHandlerName]();
             }
@@ -224,7 +243,7 @@ export function createControlComponent(editor, {
 
     const view = {
         onRender: onRender || function ({ model: m }) {
-            renderStandardControl(editor, m, render);
+            renderStandardControl(editor, m, { ...render, supportPcf });
             return this;
         },
     };

@@ -5,6 +5,7 @@ import * as Const from '../const';
 import * as Crm from '../crm';
 import * as GUID from '../guid';
 import * as ControlName from '../controlname';
+import { parseControlDescriptionToPcfConfig, serializePcfConfig } from '../pcf';
 
 export function buildControlDescriptionMap(controldescriptions) {
     const map = new Map();
@@ -121,6 +122,14 @@ export async function loadForm(editor, output) {
         disabled: bit(row?.cell?.control?.$?.disabled, '0'),
     });
 
+    const extractPcfAttrs = (row, ignoreNames = []) => {
+        const cd = getControlDescription(row);
+        if (!cd) return {};
+        const cfg = parseControlDescriptionToPcfConfig(cd, str(row?.cell?.control?.$?.id));
+        if (!cfg || ignoreNames.includes(cfg.name)) return {};
+        return { pcf_name: cfg.name, pcf_config: serializePcfConfig(cfg) };
+    };
+
     const addLabel = (container, row) => appendBlock(container, 'block_label', {
         ...baseRow(row),
         rows: num(row?.cell?.$?.rowspan, 1),
@@ -184,6 +193,7 @@ export async function loadForm(editor, output) {
             usemainformdialogforcreate: bit(p?.usemainformdialogforcreate, '0'),
             usemainformdialogforedit: bit(p?.usemainformdialogforedit, '0'),
             ...rowFlags(row),
+            ...extractPcfAttrs(row),
         });
     };
 
@@ -197,6 +207,7 @@ export async function loadForm(editor, output) {
             ...baseRow(row),
             optionsettype: getOptionSetType(row?.cell?.control?.$?.classid),
             ...rowFlags(row),
+            ...extractPcfAttrs(row),
         };
         if (optionSetId === emptyGuid) {
             optionset.setAttributes({ ...baseAttrs, dynamic: '1' });
@@ -226,6 +237,7 @@ export async function loadForm(editor, output) {
             optionsetname: str(p?.optionsetname),
             default: `${num(p?.defaultvalue, -1)}`,
             ...rowFlags(row),
+            ...extractPcfAttrs(row, [ControlName.MscrmControls_FieldControls_ToggleControl]),
         });
     };
 
@@ -355,6 +367,7 @@ export async function loadForm(editor, output) {
                     textboxtype: getTextBoxType(row?.cell?.control?.$?.classid, getControlName(row)),
                     maxlength: `${num(p?.maxlength, 100)}`,
                     ...rowFlags(row),
+                    ...extractPcfAttrs(row, [ControlName.MscrmControls_FieldControls_PhoneNumberControl]),
                 });
             case GUID.SLT_TEXT_AREA.toLowerCase():
                 return appendBlock(sectionComp, 'block_textarea', {
@@ -362,12 +375,18 @@ export async function loadForm(editor, output) {
                     maxlength: `${num(p?.maxlength, 100)}`,
                     rows: num(row?.cell?.$?.rowspan, 1),
                     ...rowFlags(row),
+                    ...extractPcfAttrs(row),
                 });
             case GUID.DATETIME.toLowerCase(): {
                 const datetimetype = p?.format === 'Date'
                     ? 'Date'
                     : (ControlName.MscrmControls_FieldControls_TimeControl === getControlName(row) ? 'Time' : 'DateAndTime');
-                return appendBlock(sectionComp, 'block_datetime', { ...baseRow(row), datetimetype, ...rowFlags(row) });
+                return appendBlock(sectionComp, 'block_datetime', {
+                    ...baseRow(row),
+                    datetimetype,
+                    ...rowFlags(row),
+                    ...extractPcfAttrs(row, [ControlName.MscrmControls_FieldControls_TimeControl]),
+                });
             }
             case GUID.NUMBER_CURRENCY.toLowerCase():
             case GUID.NUMBER_DECIMAL_NUMBER.toLowerCase():
@@ -380,6 +399,7 @@ export async function loadForm(editor, output) {
                     minvalue: num(p?.minvalue, 0),
                     maxvalue: num(p?.maxvalue, 0),
                     precision: num(p?.precision, 0),
+                    ...extractPcfAttrs(row),
                 });
             case GUID.LOOKUP.toLowerCase():
                 return addLookup(sectionComp, row);
@@ -403,6 +423,7 @@ export async function loadForm(editor, output) {
                     ...baseRow(row),
                     dropdowntype: getDropdownType(row?.cell?.control?.$?.classid),
                     ...rowFlags(row),
+                    ...extractPcfAttrs(row),
                 });
             case GUID.OPTIONSET_MULTISELECT_OPTIONSET.toLowerCase():
             case GUID.OPTIONSET_OPTIONSET.toLowerCase():
@@ -421,6 +442,7 @@ export async function loadForm(editor, output) {
                         quickfind: bit(p?.enablequickfind, '0'),
                         viewpicker: bit(p?.enableviewpicker, '0'),
                         rows: num(row?.cell?.$?.rowspan, 1),
+                        ...extractPcfAttrs(row),
                     })
                     : appendBlock(sectionComp, 'block_chart', {
                         ...baseRow(row),
@@ -433,7 +455,16 @@ export async function loadForm(editor, output) {
                     });
             case GUID.PLACE_HOLDER_CONTROL.toLowerCase(): {
                 const handler = customControlHandlers[getControlName(row)];
-                return handler ? handler(sectionComp, row, getCustomControl(row)) : addUnknown(sectionComp, row);
+                if (handler) return handler(sectionComp, row, getCustomControl(row));
+                const pcfAttrs = extractPcfAttrs(row);
+                if (pcfAttrs.pcf_name) {
+                    return appendBlock(sectionComp, 'block_custom_pcf', {
+                        ...baseRow(row),
+                        rows: num(row?.cell?.$?.rowspan, 1),
+                        ...pcfAttrs,
+                    });
+                }
+                return addUnknown(sectionComp, row);
             }
             default:
                 return addUnknown(sectionComp, row);

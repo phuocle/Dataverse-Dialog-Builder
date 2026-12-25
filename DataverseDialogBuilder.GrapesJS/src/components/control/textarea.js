@@ -13,6 +13,7 @@ export default (editor) => createControlComponent(editor, {
     type: 'ControlTextAreaComponent',
     className: 'DDBControlTextArea',
     name: 'TextArea',
+    supportPcf: true,
     traits: [
         ...baseControlTraits('TextArea'),
         labelTrait(),

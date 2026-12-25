@@ -160,6 +160,8 @@ namespace DataverseDialogBuilder.CustomAction.Tests
         [InlineData("ParseLocalOptionSet", "{\"option_set_name\":\"\"}")]
         [InlineData("GetForm", "{\"formid\":\"00000000-0000-0000-0000-000000000000\"}")]
         [InlineData("GetLanguageCode", "{}")]
+        [InlineData("GetCustomControls", "{}")]
+        [InlineData("GetCustomControlManifest", "{\"name\":\"\"}")]
         public void Execute_DispatchesAllRemainingActionRoutes(string functionName, string inputJson)
         {
             var (provider, ctxMock, adminMock) = CreatePluginHarness(f: functionName, input: inputJson);

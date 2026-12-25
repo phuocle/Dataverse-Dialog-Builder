@@ -34,6 +34,7 @@ import upload from './control/upload';
 import advfindandresult from './control/advfindandresult';
 import unknown from './control/unknown';
 import multiselectlookup from './control/multiselectlookup';
+import custompcf from './control/custompcf';
 
 export default (editor, opts) => {
     const domc = editor.DomComponents;
@@ -73,7 +74,8 @@ export default (editor, opts) => {
         upload(editor, opts),
         advfindandresult(editor, opts),
         unknown(editor, opts),
-        multiselectlookup(editor, opts)
+        multiselectlookup(editor, opts),
+        custompcf(editor, opts)
     ];
     allComponents.map((comp) => domc.addType(comp.type, comp.methods));
 };

@@ -43,6 +43,7 @@ const BLOCK_DEFINITIONS = [
     { id: 'block_advfind_result', label: 'Advanced Find Result', category: '03. Control', icon: 'fa fa-search', content: controlContent('DDBControlAdvFindResult') },
     { id: 'block_advfind_and_result', label: 'Advanced Find And Result', category: '03. Control', icon: 'fa fa-search', content: controlContent('DDBControlAdvFindAndResult') },
     { id: 'block_upload', label: 'Upload', category: '03. Control', icon: 'fa fa-upload', content: controlContent('DDBControlUpload') },
+    { id: 'block_custom_pcf', label: 'Custom PCF', category: '03. Control', icon: 'fa fa-puzzle-piece', content: controlContent('DDBControlCustomPcf') },
 ];
 
 export { BLOCK_DEFINITIONS };

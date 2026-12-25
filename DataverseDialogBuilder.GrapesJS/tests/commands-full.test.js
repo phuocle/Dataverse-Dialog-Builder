@@ -276,6 +276,7 @@ describe('All src/commands/* modules full coverage', () => {
                             <row><cell id="{A2}" visible="false"><labels><label description="H" languagecode="1033"/></labels><control id="pl_hid" classid="{88888888-8888-8888-8888-888888888888}" uniqueid="{U1}" isunbound="true"/></cell></row>
                             <row><cell id="{A3}" visible="true"><labels><label description="Unk" languagecode="1033"/></labels><control id="pl_unk" classid="{99999999-9999-9999-9999-999999999999}" uniqueid="{U2}" isunbound="true"/></cell></row>
                             <row><cell id="{A4}" visible="true"><labels><label description="UnkCustom" languagecode="1033"/></labels><control id="pl_unk2" classid="${GUID.PLACE_HOLDER_CONTROL}" uniqueid="{U3}" isunbound="true"/></cell></row>
+                            <row><cell id="{A4b}" visible="true"><labels><label description="UnkPlaceholder" languagecode="1033"/></labels><control id="pl_unk3" classid="${GUID.PLACE_HOLDER_CONTROL}" uniqueid="{U3B}" isunbound="true"/></cell></row>
                             <row><cell id="{A5}" visible="true"><labels><label description="LocalOS" languagecode="1033"/></labels><control id="pl_los" classid="${GUID.OPTIONSET_OPTIONSET}" uniqueid="{U4}" isunbound="true"><parameters><OptionSetName>account_industrycode</OptionSetName><DefaultValue>1</DefaultValue></parameters></control></cell></row>
                             <row><cell id="{A6}" visible="true"><labels><label description="DateTime" languagecode="1033"/></labels><control id="pl_dt" classid="${GUID.DATETIME}" uniqueid="{U5}" isunbound="true"><parameters><Format>DateAndTime</Format></parameters></control></cell></row>
                             <row><cell id="{A7}" visible="true"><labels><label description="MultiLookup" languagecode="1033"/></labels><control id="pl_lk" classid="${GUID.LOOKUP}" uniqueid="{U6}" isunbound="true"><parameters><TargetEntities><TargetEntity><DefaultViewId>{V1}</DefaultViewId><EntityLogicalName>account</EntityLogicalName></TargetEntity><TargetEntity><DefaultViewId>{V2}</DefaultViewId><EntityLogicalName>contact</EntityLogicalName></TargetEntity></TargetEntities></parameters></control></cell></row>
@@ -323,6 +324,7 @@ describe('All src/commands/* modules full coverage', () => {
         await editor.runCommand('command_open');
         expect(window.Xrm.Navigation.openAlertDialog).not.toHaveBeenCalled();
         expect(editor.getWrapper().find('.DDBControlUnknown')).toHaveLength(3);
+        expect(editor.getWrapper().find('.DDBControlCustomPcf')).toHaveLength(1);
         expect(editor.getWrapper().find('.DDBControlOptionSet')).toHaveLength(1);
         expect(editor.getWrapper().find('.DDBControlLookup')).toHaveLength(1);
         expect(editor.getWrapper().find('.DDBFooter')).toHaveLength(1);
