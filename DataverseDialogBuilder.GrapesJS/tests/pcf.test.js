@@ -116,9 +116,9 @@ describe('PCF Manifest-Driven Engine, Modal & Round-Trip', () => {
         expect(restored.name).toBe('Contoso.StarRating');
         expect(restored.formFactors).toEqual(['0', '1', '2']);
         expect(restored.properties).toEqual([
-            { name: 'ratingvalue', type: 'Whole.None', mode: 'bound', value: 'pl_rating' },
-            { name: 'maxstars', type: 'Whole.None', mode: 'static', value: '5' },
-            { name: 'customparam', type: 'SingleLine.Text', mode: 'parameter', value: 'pl_p1' },
+            { name: 'ratingValue', type: 'Whole.None', mode: 'bound', value: 'pl_rating' },
+            { name: 'maxStars', type: 'Whole.None', mode: 'static', value: '5' },
+            { name: 'customParam', type: 'SingleLine.Text', mode: 'parameter', value: 'pl_p1' },
         ]);
     });
 
@@ -297,5 +297,172 @@ describe('PCF Manifest-Driven Engine, Modal & Round-Trip', () => {
         const loadedCustom = editor2.getWrapper().find('.DDBControlCustomPcf')[0];
         expect(loadedCustom.getAttributes().pcf_name).toBe('PowerAppsModernization.ModernReports.ModernReportViewer');
         expect(parsePcfConfig(loadedCustom.getAttributes().pcf_config).properties[0].value).toBe('param_reporturl');
+        expect(parsePcfConfig(loadedCustom.getAttributes().pcf_config).properties[0].name).toBe('reportUrl');
+    });
+
+    it('preserves camelCase/PascalCase PCF property casing across parse -> modal edit -> serialize and handles legacy lowercase configs', async () => {
+        const editor = createMockEditor({ runInit: true });
+        loadPanels(editor);
+        loadCommands(editor);
+
+        const originalXml = `
+            <form>
+                <formparameters>
+                    <querystringparameter name='pl_p_max' type='Integer' />
+                </formparameters>
+                <tabs>
+                    <tab id='{11111111-1111-1111-1111-111111111111}' name='tab1' visible='true'>
+                        <labels><label description='Tab' languagecode='1033' /></labels>
+                        <columns><column width='100%'><sections>
+                            <section id='{22222222-2222-2222-2222-222222222222}' name='sec1' visible='true'>
+                                <labels><label description='Main' languagecode='1033' /></labels>
+                                <rows><row>
+                                    <cell id='{33333333-3333-3333-3333-333333333333}' visible='true'>
+                                        <labels><label description='Rating' languagecode='1033' /></labels>
+                                        <control id='pl_rating' uniqueid='{44444444-4444-4444-4444-444444444444}' classid='{C6D124CA-7EDA-4A60-AEA9-7FB8D318B68F}' isunbound='true'>
+                                            <parameters><MinValue>0</MinValue><MaxValue>5</MaxValue></parameters>
+                                        </control>
+                                    </cell>
+                                </row></rows>
+                            </section>
+                        </sections></column></columns>
+                    </tab>
+                </tabs>
+                <controlDescriptions>
+                    <controlDescription forControl='{44444444-4444-4444-4444-444444444444}'>
+                        <customControl name='Contoso.StarRating' formFactor='0'>
+                            <parameters>
+                                <ratingValue type='Whole.None'>pl_rating</ratingValue>
+                                <maxStars static='true' type='Whole.None'>7</maxStars>
+                                <starColor static='true' type='Enum'>blue</starColor>
+                            </parameters>
+                        </customControl>
+                        <customControl name='Contoso.StarRating' formFactor='3'>
+                            <parameters>
+                                <ratingValue type='Whole.None'>pl_rating</ratingValue>
+                                <maxStars static='true' type='Whole.None'>3</maxStars>
+                                <starColor static='true' type='Enum'>gold</starColor>
+                            </parameters>
+                        </customControl>
+                    </controlDescription>
+                </controlDescriptions>
+            </form>`;
+
+        await loadForm(editor, {
+            formxml: originalXml,
+            languagecode: 1033,
+            logicalname: 'pl_case_test',
+            description: 'Case Test',
+            fulldescription: '',
+        });
+
+        const numComp = editor.getWrapper().find('.DDBControlNumber')[0];
+        const parsedCfg = parsePcfConfig(numComp.getAttributes().pcf_config);
+        expect(parsedCfg.properties.map((p) => p.name)).toEqual(['ratingValue', 'maxStars', 'starColor']);
+        expect(parsedCfg.formFactors).toEqual(['0', '3']);
+        expect(parsedCfg.formFactorConfigs['3'].properties.find((p) => p.name === 'maxStars').value).toBe('3');
+
+        // Serialize without opening modal -> casing & per-formFactor params remain intact
+        const xmlNoEdit = Helper.GetFormXml(editor);
+        expect(xmlNoEdit).toContain('<ratingValue type="Whole.None">pl_rating</ratingValue>');
+        expect(xmlNoEdit).toContain('<maxStars static="true" type="Whole.None">7</maxStars>');
+        expect(xmlNoEdit).toContain('<maxStars static="true" type="Whole.None">3</maxStars>');
+
+        // Re-open PCF modal -> camelCase values MUST be pre-populated and formFactor '3' + override preserved on Save
+        const modalUi = await openPcfConfiguratorModal(editor, numComp);
+        const maxStarsInput = modalUi.container.querySelector('.ddb-pcf-props input[type="text"]:not([readonly])');
+        expect(maxStarsInput.value).toBe('7');
+
+        maxStarsInput.value = '10';
+        maxStarsInput.dispatchEvent(new Event('input'));
+        modalUi.saveBtn.click();
+
+        const xmlAfterEdit = Helper.GetFormXml(editor);
+        expect(xmlAfterEdit).toContain('<maxStars static="true" type="Whole.None">10</maxStars>');
+        expect(xmlAfterEdit).toContain('formFactor="3"');
+        expect(xmlAfterEdit).toContain('<maxStars static="true" type="Whole.None">3</maxStars>');
+
+        // Legacy lowercase pcf_config still pre-populates modal via case-insensitive fallback
+        numComp.setAttributes({
+            ...numComp.getAttributes(),
+            pcf_config: serializePcfConfig({
+                name: 'Contoso.StarRating',
+                formFactors: ['0'],
+                properties: [
+                    { name: 'ratingvalue', type: 'Whole.None', mode: 'bound', value: 'pl_rating' },
+                    { name: 'maxstars', type: 'Whole.None', mode: 'static', value: '9' },
+                    { name: 'starcolor', type: 'Enum', mode: 'static', value: 'red' },
+                ],
+            }),
+        });
+        const legacyUi = await openPcfConfiguratorModal(editor, numComp);
+        const legacyMax = legacyUi.container.querySelector('.ddb-pcf-props input[type="text"]:not([readonly])');
+        expect(legacyMax.value).toBe('9');
+        legacyUi.cancelBtn.click();
+    });
+
+    it('preserves per-formFactor parameters, per-formFactor control names, and supports plain-object fallback without _domNode', () => {
+        const xml = `
+            <controlDescription forControl='{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}'>
+                <customControl name='MscrmControls.StatusLabel.StatusLabelControl' formFactor='0'>
+                    <parameters>
+                        <LabelText static='true' type='SingleLine.Text'>Web Label</LabelText>
+                        <DisplayMode static='true' type='Enum'>Full</DisplayMode>
+                    </parameters>
+                </customControl>
+                <customControl name='MscrmControls.StatusLabel.StatusLabelControl' formFactor='1'>
+                    <parameters>
+                        <LabelText static='true' type='SingleLine.Text'>Phone Label</LabelText>
+                        <DisplayMode static='true' type='Enum'>Compact</DisplayMode>
+                    </parameters>
+                </customControl>
+                <customControl name='MscrmControls.Alternate.AltControl' formFactor='3'>
+                    <parameters>
+                        <CustomFlag static='true' type='TwoOptions'>true</CustomFlag>
+                    </parameters>
+                </customControl>
+            </controlDescription>`;
+
+        const parsed = parseXmlToObject(xml);
+        const cfg = parseControlDescriptionToPcfConfig(parsed.controldescription, 'pl_status');
+
+        expect(cfg.formFactors).toEqual(['0', '1', '3']);
+        expect(cfg.properties).toEqual([
+            { name: 'LabelText', type: 'SingleLine.Text', mode: 'static', value: 'Web Label' },
+            { name: 'DisplayMode', type: 'Enum', mode: 'static', value: 'Full' },
+        ]);
+        expect(cfg.formFactorConfigs['1'].properties).toEqual([
+            { name: 'LabelText', type: 'SingleLine.Text', mode: 'static', value: 'Phone Label' },
+            { name: 'DisplayMode', type: 'Enum', mode: 'static', value: 'Compact' },
+        ]);
+        expect(cfg.formFactorConfigs['3']).toEqual({
+            name: 'MscrmControls.Alternate.AltControl',
+            properties: [
+                { name: 'CustomFlag', type: 'TwoOptions', mode: 'static', value: 'true' },
+            ],
+        });
+
+        const rebuilt = buildPcfControlDescriptionXml('AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE', serializePcfConfig(cfg), 'pl_status');
+        expect(rebuilt).toContain("formFactor='0'><parameters><LabelText static='true' type='SingleLine.Text'>Web Label</LabelText>");
+        expect(rebuilt).toContain("formFactor='1'><parameters><LabelText static='true' type='SingleLine.Text'>Phone Label</LabelText>");
+        expect(rebuilt).toContain("name='MscrmControls.Alternate.AltControl' formFactor='3'><parameters><CustomFlag static='true' type='TwoOptions'>true</CustomFlag>");
+
+        // Plain JS object fallback (no _domNode) + normalizeFormFactorConfigs invalid entry handling
+        const synthetic = parseControlDescriptionToPcfConfig({
+            customcontrol: {
+                $: { name: 'Synthetic.Ctrl', formFactor: '0' },
+                parameters: {
+                    $: {},
+                    _: '',
+                    rawText: 'pl_field',
+                    typedProp: [{ $: { static: 'true', type: 'Whole.None' }, _: '42' }],
+                },
+            },
+        }, 'pl_field');
+        expect(synthetic.properties).toEqual([
+            { name: 'rawText', type: 'SingleLine.Text', mode: 'bound', value: 'pl_field' },
+            { name: 'typedProp', type: 'Whole.None', mode: 'static', value: '42' },
+        ]);
+        expect(parsePcfConfig({ name: 'X', formFactorConfigs: { '0': null, '1': {} } }).formFactorConfigs).toBeUndefined();
     });
 });
