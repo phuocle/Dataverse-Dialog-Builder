@@ -120,7 +120,7 @@ function cloneDialogInEditor(editor, { logicalname, description }, createGuid = 
 
     const metadataComp = all.find((c) => c.attributes?.type === 'MetadataComponent');
     if (metadataComp) {
-        metadataComp.addAttributes?.({ logicalname, description });
+        metadataComp.addAttributes?.({ logicalname, description, createonly: '1' });
         metadataComp.getTrait?.('logicalname')?.setValue?.(logicalname);
         metadataComp.getTrait?.('description')?.setValue?.(description);
         metadataComp.view?.render?.();

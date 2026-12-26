@@ -243,6 +243,8 @@ namespace DataverseDialogBuilder.CustomAction
             var FormId = Guid.Empty;
             if (SystemFormApi.Exist())
             {
+                if (input.create_only)
+                    throw new InvalidPluginExecutionException($"A dialog with logical name '{input.logical_name}' already exists.");
                 if (!IsUnmanagedForm(SystemFormApi.FormId))
                     throw new InvalidPluginExecutionException($"You cannot update this managed form.");
                 FormId = SystemFormApi.FormId.Value;
