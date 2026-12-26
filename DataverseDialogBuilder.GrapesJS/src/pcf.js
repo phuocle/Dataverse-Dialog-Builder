@@ -1,5 +1,6 @@
 import Helper from './helper';
 import * as Crm from './crm';
+import { getChildElements } from './xmlParser';
 import { setTraitText } from './components/control/baseControl';
 
 const TEXTBOX_PCF_TYPES = {
@@ -54,37 +55,56 @@ export function getControlPcfSpec(component) {
     }
 }
 
-export function parsePcfConfig(raw) {
-    if (Helper.isEmpty(raw)) return null;
-    try {
-        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        if (!parsed || typeof parsed !== 'object' || Helper.isEmpty(parsed.name)) return null;
-        return {
-            name: String(parsed.name),
-            formFactors: Array.isArray(parsed.formFactors) && parsed.formFactors.length > 0
-                ? parsed.formFactors.map((f) => String(f))
-                : ['0', '1', '2'],
-            properties: Array.isArray(parsed.properties) ? parsed.properties : [],
-        };
-    } catch {
-        return null;
-    }
-}
-
-export function serializePcfConfig(config) {
-    if (!config || Helper.isEmpty(config.name)) return '';
-    return JSON.stringify({
-        name: config.name,
-        formFactors: config.formFactors?.length ? config.formFactors : ['0', '1', '2'],
-        properties: config.properties || [],
+function normalizeFormFactorConfigs(rawMap) {
+    if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return undefined;
+    const normalized = {};
+    Object.entries(rawMap).forEach(([ff, entry]) => {
+        if (!entry || typeof entry !== 'object') return;
+        const item = {};
+        if (!Helper.isEmpty(entry.name)) item.name = String(entry.name);
+        if (Array.isArray(entry.properties)) item.properties = entry.properties;
+        if (Object.keys(item).length > 0) {
+            normalized[String(ff)] = item;
+        }
     });
+    return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
-export function buildPcfControlDescriptionXml(uniqueId, pcfConfig, logicalName = '') {
-    const cfg = parsePcfConfig(pcfConfig);
-    if (!cfg) return '';
-    const esc = (v) => Helper.escapeXml(Helper.toString(v));
-    const paramsXml = cfg.properties
+function parseParametersNode(params, logicalName = '') {
+    const properties = [];
+    if (!params || typeof params !== 'object') return properties;
+
+    const domChildren = getChildElements(params);
+    if (domChildren.length > 0) {
+        domChildren.forEach((child) => {
+            const propName = child.tagName;
+            const isStatic = String(child.getAttribute('static')).toLowerCase() === 'true';
+            const type = child.getAttribute('type') || 'SingleLine.Text';
+            const val = (child.textContent || '').trim();
+            const mode = isStatic
+                ? 'static'
+                : (logicalName && val === logicalName ? 'bound' : 'parameter');
+            properties.push({ name: propName, type, mode, value: val });
+        });
+        return properties;
+    }
+
+    Object.entries(params).forEach(([propName, propVal]) => {
+        if (propName === '$' || propName === '_') return;
+        const node = Array.isArray(propVal) ? propVal[0] : propVal;
+        const isStatic = String(node?.$?.static).toLowerCase() === 'true';
+        const type = node?.$?.type || 'SingleLine.Text';
+        const val = typeof node === 'string' ? node : (node?._ ?? '');
+        const mode = isStatic
+            ? 'static'
+            : (logicalName && val === logicalName ? 'bound' : 'parameter');
+        properties.push({ name: propName, type, mode, value: val });
+    });
+    return properties;
+}
+
+function buildParametersBlock(properties, logicalName, esc) {
+    const paramsXml = (properties || [])
         .filter((p) => !Helper.isEmpty(p?.name))
         .map((p) => {
             const propName = esc(p.name);
@@ -94,9 +114,53 @@ export function buildPcfControlDescriptionXml(uniqueId, pcfConfig, logicalName =
             return `<${propName}${staticAttr} type='${propType}'>${esc(val)}</${propName}>`;
         })
         .join('');
-    const parametersBlock = paramsXml ? `<parameters>${paramsXml}</parameters>` : '';
+    return paramsXml ? `<parameters>${paramsXml}</parameters>` : '';
+}
+
+export function parsePcfConfig(raw) {
+    if (Helper.isEmpty(raw)) return null;
+    try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!parsed || typeof parsed !== 'object' || Helper.isEmpty(parsed.name)) return null;
+        const formFactorConfigs = normalizeFormFactorConfigs(parsed.formFactorConfigs);
+        const result = {
+            name: String(parsed.name),
+            formFactors: Array.isArray(parsed.formFactors) && parsed.formFactors.length > 0
+                ? parsed.formFactors.map((f) => String(f))
+                : ['0', '1', '2'],
+            properties: Array.isArray(parsed.properties) ? parsed.properties : [],
+        };
+        if (formFactorConfigs) result.formFactorConfigs = formFactorConfigs;
+        return result;
+    } catch {
+        return null;
+    }
+}
+
+export function serializePcfConfig(config) {
+    if (!config || Helper.isEmpty(config.name)) return '';
+    const payload = {
+        name: config.name,
+        formFactors: config.formFactors?.length ? config.formFactors : ['0', '1', '2'],
+        properties: config.properties || [],
+    };
+    const formFactorConfigs = normalizeFormFactorConfigs(config.formFactorConfigs);
+    if (formFactorConfigs) payload.formFactorConfigs = formFactorConfigs;
+    return JSON.stringify(payload);
+}
+
+export function buildPcfControlDescriptionXml(uniqueId, pcfConfig, logicalName = '') {
+    const cfg = parsePcfConfig(pcfConfig);
+    if (!cfg) return '';
+    const esc = (v) => Helper.escapeXml(Helper.toString(v));
     const customControls = cfg.formFactors
-        .map((ff) => `<customControl name='${esc(cfg.name)}' formFactor='${esc(ff)}'>${parametersBlock}</customControl>`)
+        .map((ff) => {
+            const override = cfg.formFactorConfigs?.[ff];
+            const ccName = override?.name || cfg.name;
+            const ccProps = override?.properties ?? cfg.properties;
+            const parametersBlock = buildParametersBlock(ccProps, logicalName, esc);
+            return `<customControl name='${esc(ccName)}' formFactor='${esc(ff)}'>${parametersBlock}</customControl>`;
+        })
         .join('');
     return `<controlDescription forControl='{${esc(uniqueId)}}'>${customControls}</controlDescription>`;
 }
@@ -110,27 +174,33 @@ export function parseControlDescriptionToPcfConfig(controlDescription, logicalNa
     const name = first?.$?.name;
     if (Helper.isEmpty(name)) return null;
 
-    const formFactors = customControls
-        .map((cc) => String(cc?.$?.formFactor ?? '0'))
-        .filter((v, idx, arr) => arr.indexOf(v) === idx);
+    const properties = parseParametersNode(first.parameters, logicalName);
+    const baseSig = JSON.stringify(properties);
+    const formFactors = [];
+    const formFactorConfigs = {};
 
-    const properties = [];
-    const params = first.parameters;
-    if (params && typeof params === 'object') {
-        Object.entries(params).forEach(([propName, propVal]) => {
-            if (propName === '$' || propName === '_') return;
-            const node = Array.isArray(propVal) ? propVal[0] : propVal;
-            const isStatic = String(node?.$?.static).toLowerCase() === 'true';
-            const type = node?.$?.type || 'SingleLine.Text';
-            const val = typeof node === 'string' ? node : (node?._ ?? '');
-            const mode = isStatic
-                ? 'static'
-                : (logicalName && val === logicalName ? 'bound' : 'parameter');
-            properties.push({ name: propName, type, mode, value: val });
-        });
+    customControls.forEach((cc) => {
+        const ff = String(cc?.$?.formFactor ?? '0');
+        if (!formFactors.includes(ff)) {
+            formFactors.push(ff);
+        }
+        const ccName = cc?.$?.name || name;
+        const ccProps = parseParametersNode(cc.parameters, logicalName);
+        const nameDiffers = ccName !== name;
+        const propsDiffer = JSON.stringify(ccProps) !== baseSig;
+        if (nameDiffers || propsDiffer) {
+            const override = {};
+            if (nameDiffers) override.name = ccName;
+            if (propsDiffer) override.properties = ccProps;
+            formFactorConfigs[ff] = override;
+        }
+    });
+
+    const result = { name, formFactors, properties };
+    if (Object.keys(formFactorConfigs).length > 0) {
+        result.formFactorConfigs = formFactorConfigs;
     }
-
-    return { name, formFactors, properties };
+    return result;
 }
 
 export async function openPcfConfiguratorModal(editor, component) {
@@ -233,14 +303,27 @@ export async function openPcfConfiguratorModal(editor, component) {
     const collectConfig = () => {
         const name = selectEl.value;
         if (!name) return null;
-        const formFactors = Object.entries(ffCheckboxes).filter(([, cb]) => cb.checked).map(([v]) => v);
+        const checked = Object.entries(ffCheckboxes).filter(([, cb]) => cb.checked).map(([v]) => v);
+        const extraFactors = (existing?.name === name ? existing.formFactors : [])
+            .filter((ff) => !Object.prototype.hasOwnProperty.call(ffCheckboxes, ff));
+        const formFactors = [...checked, ...extraFactors];
         const properties = propertyControls.map((pc) => ({
             name: pc.prop.name,
             type: pc.type,
             mode: pc.modeSelect ? pc.modeSelect.value : pc.fixedMode,
             value: pc.getValue(),
         }));
-        return { name, formFactors: formFactors.length ? formFactors : ['0', '1', '2'], properties };
+        const result = { name, formFactors: formFactors.length ? formFactors : ['0', '1', '2'], properties };
+        if (existing?.name === name && existing.formFactorConfigs) {
+            const kept = {};
+            result.formFactors.forEach((ff) => {
+                if (existing.formFactorConfigs[ff]) {
+                    kept[ff] = existing.formFactorConfigs[ff];
+                }
+            });
+            if (Object.keys(kept).length > 0) result.formFactorConfigs = kept;
+        }
+        return result;
     };
 
     const updatePreview = () => {
@@ -273,7 +356,7 @@ export async function openPcfConfiguratorModal(editor, component) {
             row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:6px;';
 
             const savedProp = existing?.name === pcfName
-                ? existing.properties.find((ep) => ep.name === prop.name)
+                ? existing.properties.find((ep) => ep.name === prop.name || ep.name.toLowerCase() === prop.name.toLowerCase())
                 : null;
             const resolvedType = savedProp?.type || (prop.of_types?.includes(spec.dataType) ? spec.dataType : (prop.of_types?.[0] || 'SingleLine.Text'));
 

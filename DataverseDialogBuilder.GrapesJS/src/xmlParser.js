@@ -75,3 +75,16 @@ export function serializeXmlNode(nodeObj) {
     if (!nodeObj || !nodeObj._domNode) return '';
     return new XMLSerializer().serializeToString(nodeObj._domNode);
 }
+
+export function getChildElements(nodeObj) {
+    const domNode = nodeObj?._domNode;
+    if (!domNode || !domNode.childNodes) return [];
+    const elements = [];
+    for (let i = 0; i < domNode.childNodes.length; i++) {
+        const child = domNode.childNodes[i];
+        if (child.nodeType === 1) {
+            elements.push(child);
+        }
+    }
+    return elements;
+}
