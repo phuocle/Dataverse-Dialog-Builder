@@ -41,6 +41,7 @@ export default function registerSavePublishCommand(editor) {
                 version: metadata.version,
                 // Backend DataverseDialogBuilder.CustomAction/Classes.cs expects `from_xml`
                 from_xml: Helper.GetFormXml(ed),
+                create_only: Helper.isTrue(metadata.createonly),
             };
             const parameters = {
                 f: 'UpsertDialog',
@@ -71,6 +72,9 @@ export default function registerSavePublishCommand(editor) {
                         const parsed = JSON.parse(this.responseText);
                         const output = JSON.parse(parsed.output);
                         const formId = Helper.escapeXml(Helper.toString(output.form_id));
+                        if (Helper.isTrue(metadata.createonly)) {
+                            metadataComp.addAttributes?.({ createonly: '' });
+                        }
                         Crm.ShowProcessing('Publishing ...');
                         const parameters2 = {
                             ParameterXml: `<importexportxml><dialogs><dialog>${formId}</dialog></dialogs></importexportxml>`,

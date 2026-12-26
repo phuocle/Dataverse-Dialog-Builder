@@ -331,6 +331,37 @@ namespace DataverseDialogBuilder.CustomAction.Tests
         }
 
         [Fact]
+        public void UpsertDialog_CreateOnly_RejectsExistingDialogWithoutUpdating_AndCreatesWhenUnique()
+        {
+            var existingId = Guid.Parse("77777777-6666-5555-4444-333333333333");
+            var existingUnmanaged = new Entity("systemform", existingId);
+            existingUnmanaged["formid"] = existingId;
+            existingUnmanaged["ismanaged"] = false;
+            _admin.Setup(s => s.RetrieveMultiple(It.IsAny<FetchExpression>()))
+                  .Returns(new EntityCollection(new List<Entity> { existingUnmanaged }));
+
+            var createOnlyPayload = "{\"logical_name\":\"pl_existing\",\"description\":\"Cloned\",\"full_description\":\"Desc\",\"from_xml\":\"<form></form>\",\"create_only\":true}";
+            var ex = Assert.Throws<InvalidPluginExecutionException>(() =>
+                Action.UpsertDialog(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, createOnlyPayload));
+            Assert.Contains("pl_existing", ex.Message);
+            _admin.Verify(s => s.Update(It.IsAny<Entity>()), Times.Never);
+            _admin.Verify(s => s.Create(It.IsAny<Entity>()), Times.Never);
+
+            // When no existing dialog matches, create_only succeeds via Create
+            var newId = Guid.Parse("88888888-7777-6666-5555-444444444444");
+            _admin.Setup(s => s.RetrieveMultiple(It.IsAny<FetchExpression>()))
+                  .Returns(new EntityCollection());
+            _admin.Setup(s => s.Create(It.IsAny<Entity>())).Returns(newId);
+
+            var json = Action.UpsertDialog(_ctx.Object, _admin.Object, _user.Object, _tracing.Object, createOnlyPayload);
+            var res = SimpleJson.DeserializeObject<Dictionary<string, object>>(json);
+            Assert.Equal(true, res["ok"]);
+            Assert.Equal(newId.ToString(), res["form_id"]);
+            _admin.Verify(s => s.Create(It.IsAny<Entity>()), Times.Once);
+            _admin.Verify(s => s.Update(It.IsAny<Entity>()), Times.Never);
+        }
+
+        [Fact]
         public void UpsertDialog_ThrowsWhenLogicalNameMissing_AndEscapesFetchXml()
         {
             Assert.Throws<InvalidPluginExecutionException>(() =>
