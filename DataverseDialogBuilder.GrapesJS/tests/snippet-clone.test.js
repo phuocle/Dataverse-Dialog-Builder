@@ -484,4 +484,81 @@ describe('src/commands/clone.js', () => {
         expect(afterXml).not.toBe(beforeXml);
         expect(afterXml).toContain('name="tab_1"');
     });
+
+    it('marks cloned dialog createonly, sends create_only:true on Save & Publish, keeps flag on conflict without PublishXml, and clears flag after create', () => {
+        const requests = [];
+        class FakeXHR {
+            open(method, url) { this.method = method; this.url = url; this.headers = {}; }
+            setRequestHeader(k, v) { this.headers[k] = v; }
+            send(body) { this.body = body; requests.push(this); }
+        }
+        const origXhr = global.XMLHttpRequest;
+        global.XMLHttpRequest = FakeXHR;
+        const openAlertDialog = vi.fn();
+        window.Xrm = {
+            Navigation: { openAlertDialog },
+            Utility: {
+                showProgressIndicator: vi.fn(),
+                closeProgressIndicator: vi.fn(),
+                getGlobalContext: () => ({
+                    getVersion: () => '9.2.0.0',
+                    getClientUrl: () => 'https://org.crm.dynamics.com',
+                }),
+            },
+        };
+
+        try {
+            const editor = createMockEditor();
+            loadPanels(editor);
+            loadCommands(editor);
+            editor.addComponents(`
+                <div class="DDBMetadata" logicalname="pl_orig" description="Orig" languagecode="1033"></div>
+                <div class="DDBTabs">
+                    <div class="DDBTab" id="11111111-1111-1111-1111-111111111111" logicalname="tab_1" label="Tab 1"></div>
+                </div>
+            `);
+
+            cloneDialogInEditor(editor, { logicalname: 'pl_existing_other', description: 'Cloned' });
+            const meta = editor.getComponents().find((c) => c.attributes.type === 'MetadataComponent');
+            expect(meta.getAttributes().createonly).toBe('1');
+
+            // 1. First Save & Publish hits duplicate name error -> must send create_only:true, NOT call PublishXml, and keep createonly='1'
+            editor.runCommand('command_save_publish');
+            expect(requests).toHaveLength(1);
+            const firstPayload = JSON.parse(JSON.parse(requests[0].body).input);
+            expect(firstPayload.create_only).toBe(true);
+            requests[0].readyState = 4;
+            requests[0].status = 400;
+            requests[0].responseText = JSON.stringify({ error: { message: "A dialog with logical name 'pl_existing_other' already exists." } });
+            requests[0].onreadystatechange();
+            expect(requests).toHaveLength(1); // No PublishXml call
+            expect(meta.getAttributes().createonly).toBe('1');
+            expect(openAlertDialog).toHaveBeenCalledWith(
+                expect.objectContaining({ text: "A dialog with logical name 'pl_existing_other' already exists." }),
+                expect.any(Object),
+            );
+
+            // 2. Rename to unique name and Save & Publish -> succeeds, clears createonly, and calls PublishXml
+            meta.addAttributes({ logicalname: 'pl_brand_new' });
+            editor.runCommand('command_save_publish');
+            expect(requests).toHaveLength(2);
+            const secondPayload = JSON.parse(JSON.parse(requests[1].body).input);
+            expect(secondPayload.create_only).toBe(true);
+            requests[1].readyState = 4;
+            requests[1].status = 200;
+            requests[1].responseText = JSON.stringify({ output: JSON.stringify({ ok: true, form_id: 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE' }) });
+            requests[1].onreadystatechange();
+            expect(requests).toHaveLength(3); // PublishXml called
+            expect(requests[2].url).toContain('/PublishXml');
+            expect(meta.getAttributes().createonly).toBe('');
+
+            // 3. Subsequent normal Save & Publish sends create_only:false
+            editor.runCommand('command_save_publish');
+            expect(requests).toHaveLength(4);
+            const thirdPayload = JSON.parse(JSON.parse(requests[3].body).input);
+            expect(thirdPayload.create_only).toBe(false);
+        } finally {
+            global.XMLHttpRequest = origXhr;
+        }
+    });
 });

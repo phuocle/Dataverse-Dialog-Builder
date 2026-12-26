@@ -46,6 +46,7 @@ namespace DataverseDialogBuilder.CustomAction
         public string full_description { get; set; }
         public string version { get; set; }
         public string from_xml { get; set; }
+        public bool create_only { get; set; }
     }
 
     internal class Input_GetLocalTwoOptionSet
